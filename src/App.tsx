@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Compass, FolderOpen, Plus, RotateCcw } from "lucide-react";
+import { FolderOpen, Plus, RotateCcw } from "lucide-react";
 import {
   createWorld,
   deleteWorld,
@@ -8,10 +8,13 @@ import {
   restoreWorld,
   updateWorld,
 } from "./api/worlds";
+import { AtlasLogo } from "./components/AtlasLogo";
 import { CreateWorldModal } from "./components/CreateWorldModal";
 import { DeleteWorldModal } from "./components/DeleteWorldModal";
+import { ThemeSlider } from "./components/ThemeSlider";
 import { WorldCard } from "./components/WorldCard";
 import { WorldWorkspace } from "./components/WorldWorkspace";
+import { applyThemeLevel, loadSavedThemeLevel, saveThemeLevel } from "./theme";
 import type { CreateWorldInput, UpdateWorldInput, WorldSummary } from "./types";
 
 function readWorldIdFromHash(): string | null {
@@ -21,7 +24,7 @@ function readWorldIdFromHash(): string | null {
 
 export function App() {
   const [worlds, setWorlds] = useState<WorldSummary[]>([]);
-  const [folderPath, setFolderPath] = useState<string>("");
+  const [storageFolder, setStorageFolder] = useState<string>("");
   const [selectedWorldId, setSelectedWorldId] = useState<string | null>(() => readWorldIdFromHash());
   const [activeWorld, setActiveWorld] = useState<WorldSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -29,11 +32,17 @@ export function App() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [worldToDelete, setWorldToDelete] = useState<WorldSummary | null>(null);
   const [undoDelete, setUndoDelete] = useState<{ id: string; name: string } | null>(null);
+  const [themeLevel, setThemeLevel] = useState<number>(() => loadSavedThemeLevel());
+
+  useEffect(() => {
+    applyThemeLevel(themeLevel);
+    saveThemeLevel(themeLevel);
+  }, [themeLevel]);
 
   async function refreshWorlds() {
     const data = await listWorlds();
     setWorlds(data.worlds);
-    setFolderPath(data.folderPath);
+    setStorageFolder(data.storageInfo.folderPath);
   }
 
   useEffect(() => {
@@ -46,7 +55,7 @@ export function App() {
         const data = await listWorlds();
         if (cancelled) return;
         setWorlds(data.worlds);
-        setFolderPath(data.folderPath);
+        setStorageFolder(data.storageInfo.folderPath);
 
         if (selectedWorldId) {
           try {
@@ -63,7 +72,7 @@ export function App() {
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Não foi possível carregar os mundos.");
+          setError(err instanceof Error ? err.message : "Não foi possível carregar os projetos.");
         }
       } finally {
         if (!cancelled) {
@@ -101,7 +110,7 @@ export function App() {
       setSelectedWorldId(id);
       window.location.hash = `#/mundo/${encodeURIComponent(id)}`;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível abrir esse mundo.");
+      setError(err instanceof Error ? err.message : "Não foi possível abrir esse projeto.");
     }
   }
 
@@ -136,7 +145,7 @@ export function App() {
       setUndoDelete({ id: result.deletedId, name: result.name });
       await refreshWorlds();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível apagar o mundo.");
+      setError(err instanceof Error ? err.message : "Não foi possível apagar o projeto.");
     }
   }
 
@@ -148,7 +157,7 @@ export function App() {
       setUndoDelete(null);
       await refreshWorlds();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível restaurar o mundo.");
+      setError(err instanceof Error ? err.message : "Não foi possível restaurar o projeto.");
     }
   }
 
@@ -156,6 +165,8 @@ export function App() {
     return (
       <WorldWorkspace
         world={activeWorld}
+        themeLevel={themeLevel}
+        onThemeChange={setThemeLevel}
         onBack={closeWorld}
         onUpdate={handleUpdateWorld}
       />
@@ -166,42 +177,43 @@ export function App() {
     <div className="atlas-container">
       <header className="atlas-topbar">
         <div className="atlas-brand">
-          <div className="atlas-logo-badge">
-            <Compass size={24} />
-          </div>
+          <AtlasLogo size={48} />
           <div>
             <h1>Atlas</h1>
-            <p>Seus mundos de campanha e teatro, salvos direto no computador.</p>
+            <p>Seus mundos, campanhas, peças e livros salvos no computador.</p>
           </div>
         </div>
 
-        <button type="button" className="btn btn-primary" onClick={() => setIsCreateOpen(true)}>
-          <Plus size={18} /> Novo mundo
-        </button>
+        <div className="atlas-topbar-actions">
+          <ThemeSlider value={themeLevel} onChange={setThemeLevel} />
+          <button type="button" className="btn btn-primary" onClick={() => setIsCreateOpen(true)}>
+            <Plus size={18} /> Novo projeto
+          </button>
+        </div>
       </header>
 
       {error ? <div className="error-banner">{error}</div> : null}
 
       {loading ? (
         <div className="empty-state">
-          <p style={{ margin: 0 }}>Abrindo seus mundos...</p>
+          <p style={{ margin: 0 }}>Abrindo seus projetos...</p>
         </div>
       ) : worlds.length === 0 ? (
         <section className="empty-state">
-          <div className="empty-state-icon">
-            <Compass size={30} />
+          <div style={{ margin: "0 auto 18px", width: "fit-content" }}>
+            <AtlasLogo size={64} />
           </div>
-          <h2>Nenhum mundo criado ainda</h2>
+          <h2>Nenhum projeto criado ainda</h2>
           <p>
-            Crie seu primeiro mundo em poucos segundos. Basta dar um nome — cada mundo vira um arquivo
-            SQLite próprio no seu computador, pronto para você explorar.
+            Crie seu primeiro universo em poucos segundos. Escolha se é uma campanha de RPG, uma peça de
+            teatro ou um livro — cada projeto vira um arquivo SQLite próprio no seu computador.
           </p>
           <button type="button" className="btn btn-primary" onClick={() => setIsCreateOpen(true)}>
-            <Plus size={18} /> Criar meu primeiro mundo
+            <Plus size={18} /> Criar meu primeiro projeto
           </button>
         </section>
       ) : (
-        <section className="worlds-grid" aria-label="Lista de mundos">
+        <section className="worlds-grid" aria-label="Lista de projetos">
           {worlds.map((world) => (
             <WorldCard
               key={world.id}
@@ -213,13 +225,13 @@ export function App() {
         </section>
       )}
 
-      {folderPath ? (
+      {storageFolder ? (
         <div className="storage-banner">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <FolderOpen size={16} color="#d9a441" />
-            <span>Seus mundos são salvos automaticamente na pasta:</span>
+            <FolderOpen size={16} className="accent-icon" />
+            <span>Seus projetos são salvos automaticamente em SQLite na pasta:</span>
           </div>
-          <code>{folderPath}</code>
+          <code>{storageFolder}</code>
         </div>
       ) : null}
 
@@ -241,7 +253,7 @@ export function App() {
       {undoDelete ? (
         <div className="toast-bar" role="status">
           <span>
-            Mundo <strong>{undoDelete.name}</strong> movido para a lixeira.
+            Projeto <strong>{undoDelete.name}</strong> movido para a lixeira.
           </span>
           <button type="button" className="btn btn-secondary" onClick={handleUndoDelete}>
             <RotateCcw size={15} /> Desfazer

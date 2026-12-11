@@ -49,7 +49,7 @@ export function CreateWorldModal({ onClose, onCreate }: CreateWorldModalProps) {
   const [name, setName] = useState("");
   const [tagline, setTagline] = useState("");
   const [kind, setKind] = useState<WorldKind>("rpg");
-  const [coverPreset, setCoverPreset] = useState<CoverPreset>("cartografia");
+  const [coverPreset, setCoverPreset] = useState<CoverPreset>("atlas");
   const [coverImage, setCoverImage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +70,7 @@ export function CreateWorldModal({ onClose, onCreate }: CreateWorldModalProps) {
     event.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError("Dê um nome ao seu mundo para começar.");
+      setError("Dê um nome ao seu projeto para começar.");
       return;
     }
 
@@ -85,7 +85,7 @@ export function CreateWorldModal({ onClose, onCreate }: CreateWorldModalProps) {
         coverImage,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível criar o mundo.");
+      setError(err instanceof Error ? err.message : "Não foi possível criar o projeto.");
       setSubmitting(false);
     }
   }
@@ -100,7 +100,7 @@ export function CreateWorldModal({ onClose, onCreate }: CreateWorldModalProps) {
         aria-labelledby="create-world-title"
       >
         <div className="modal-header">
-          <h2 id="create-world-title">Criar novo mundo</h2>
+          <h2 id="create-world-title">Criar novo projeto</h2>
           <button type="button" className="btn btn-ghost" onClick={onClose} aria-label="Fechar">
             <X size={18} />
           </button>
@@ -111,17 +111,33 @@ export function CreateWorldModal({ onClose, onCreate }: CreateWorldModalProps) {
         <form onSubmit={handleSubmit}>
           <div className="field-group">
             <label className="field-label" htmlFor="world-name-input">
-              Como esse mundo se chama?
+              Como esse projeto se chama?
             </label>
             <input
               id="world-name-input"
               className="field-input"
               type="text"
-              placeholder="Ex.: Valenora, O Reino Submerso, Ato III..."
+              placeholder="Ex.: Valenora, O Mercador de Bruma, Crônicas do Sul..."
               value={name}
               onChange={(event) => setName(event.target.value)}
               autoFocus
             />
+          </div>
+
+          <div className="field-group">
+            <span className="field-label">Tipo de projeto</span>
+            <div className="kind-selector">
+              {(Object.keys(WORLD_KIND_LABELS) as WorldKind[]).map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  className={`kind-option ${kind === item ? "is-active" : ""}`}
+                  onClick={() => setKind(item)}
+                >
+                  {WORLD_KIND_LABELS[item]}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="field-group">
@@ -137,22 +153,6 @@ export function CreateWorldModal({ onClose, onCreate }: CreateWorldModalProps) {
               value={tagline}
               onChange={(event) => setTagline(event.target.value)}
             />
-          </div>
-
-          <div className="field-group">
-            <span className="field-label">Para que você vai usar?</span>
-            <div className="kind-selector">
-              {(Object.keys(WORLD_KIND_LABELS) as WorldKind[]).map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  className={`kind-option ${kind === item ? "is-active" : ""}`}
-                  onClick={() => setKind(item)}
-                >
-                  {WORLD_KIND_LABELS[item]}
-                </button>
-              ))}
-            </div>
           </div>
 
           <div className="field-group">
@@ -206,7 +206,7 @@ export function CreateWorldModal({ onClose, onCreate }: CreateWorldModalProps) {
               Cancelar
             </button>
             <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? "Criando..." : "Criar mundo"}
+              {submitting ? "Criando..." : "Criar projeto"}
             </button>
           </div>
         </form>

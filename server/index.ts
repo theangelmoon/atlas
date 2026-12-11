@@ -1,14 +1,18 @@
 import express from "express";
 import fs from "node:fs";
 import path from "node:path";
-import { WorldStore } from "./worldStore.js";
+import type { WorldRepository } from "../shared/repository.js";
+import { SqliteWorldRepository } from "./worldStore.js";
 
 const PORT = Number(process.env.PORT || 5173);
 const isProduction = process.env.NODE_ENV === "production";
 
-export async function createAtlasServer(worldsDir?: string) {
+export async function createAtlasServer(repositoryOrDir?: WorldRepository | string) {
   const app = express();
-  const store = new WorldStore(worldsDir);
+  const repo: WorldRepository =
+    typeof repositoryOrDir === "string" || repositoryOrDir === undefined
+      ? new SqliteWorldRepository(repositoryOrDir)
+      : repositoryOrDir;
 
   app.use(express.json({ limit: "5mb" }));
 
@@ -16,86 +20,87 @@ export async function createAtlasServer(worldsDir?: string) {
     res.json({ ok: true });
   });
 
-  app.get("/api/worlds", (_req, res) => {
+  app.get("/api/worlds", async (_req, res) => {
     try {
-      res.json({
-        worlds: store.listWorlds(),
-        folderPath: store.worldsDir,
-      });
+      const [worlds, storageInfo] = await Promise.all([
+        repo.listWorlds(),
+        repo.getStorageInfo(),
+      ]);
+      res.json({ worlds, storageInfo });
     } catch (err) {
       res.status(500).json({
-        error: err instanceof Error ? err.message : "Erro ao listar mundos.",
+        error: err instanceof Error ? err.message : "Erro ao listar projetos.",
       });
     }
   });
 
-  app.get("/api/worlds/:id", (req, res) => {
+  app.get("/api/worlds/:id", async (req, res) => {
     try {
-      const world = store.getWorld(req.params.id);
+      const world = await repo.getWorld(req.params.id);
       if (!world) {
-        res.status(404).json({ error: "Mundo não encontrado." });
+        res.status(404).json({ error: "Projeto não encontrado." });
         return;
       }
       res.json(world);
     } catch (err) {
       res.status(400).json({
-        error: err instanceof Error ? err.message : "Erro ao abrir mundo.",
+        error: err instanceof Error ? err.message : "Erro ao abrir projeto.",
       });
     }
   });
 
-  app.post("/api/worlds", (req, res) => {
+  app.post("/api/worlds", async (req, res) => {
     try {
-      const created = store.createWorld(req.body ?? {});
+      const created = await repo.createWorld(req.body ?? {});
       res.status(201).json(created);
     } catch (err) {
       res.status(400).json({
-        error: err instanceof Error ? err.message : "Erro ao criar mundo.",
+        error: err instanceof Error ? err.message : "Erro ao criar projeto.",
       });
     }
   });
 
-  app.patch("/api/worlds/:id", (req, res) => {
+  app.patch("/api/worlds/:id", async (req, res) => {
     try {
-      const updated = store.updateWorld(req.params.id, req.body ?? {});
+      const updated = await repo.updateWorld(req.params.id, req.body ?? {});
       if (!updated) {
-        res.status(404).json({ error: "Mundo não encontrado." });
+        res.status(404).json({ error: "Projeto não encontrado." });
         return;
       }
       res.json(updated);
     } catch (err) {
       res.status(400).json({
-        error: err instanceof Error ? err.message : "Erro ao salvar mundo.",
+        error: err instanceof Error ? err.message : "Erro ao salvar projeto.",
       });
     }
   });
 
-  app.delete("/api/worlds/:id", (req, res) => {
+  app.delete("/api/worlds/:id", async (req, res) => {
     try {
-      const deleted = store.deleteWorld(req.params.id);
+      const deleted = await repo.deleteWorld(req.params.id);
       if (!deleted) {
-        res.status(404).json({ error: "Mundo não encontrado." });
+        res.status(404).json({ error: "Projeto não encontrado." });
         return;
       }
       res.json(deleted);
     } catch (err) {
       res.status(400).json({
-        error: err instanceof Error ? err.message : "Erro ao apagar mundo.",
+        error: err instanceof Error ? err.message : "Erro ao apagar projeto.",
       });
     }
   });
 
-  app.post("/api/worlds/:id/restore", (req, res) => {
+  app.post("/api/worlds/:id/restore", async (req, res) => {
     try {
-      const restored = store.restoreWorld(req.params.id);
+      const restored = await repo.restoreWorld(req.params.id);
       if (!restored) {
-        res.status(404).json({ error: "Mundo não encontrado na lixeira." });
+        res.status(404).json({ error: "Projeto não encontrado na lixeira." });
         return;
       }
       res.json(restored);
     } catch (err) {
       res.status(400).json({
-        error: err instanceof Error ? err.message : "Erro ao restaurar mundo.",
+        error: err instanceof Error ? err.message : "Erro ao restaurar projeto.",
       });
     }
   });

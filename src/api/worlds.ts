@@ -1,3 +1,4 @@
+import type { StorageLocationInfo } from "../../shared/repository";
 import type { CreateWorldInput, UpdateWorldInput, WorldSummary } from "../types";
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
@@ -24,7 +25,10 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-export function listWorlds(): Promise<{ worlds: WorldSummary[]; folderPath: string }> {
+export function listWorlds(): Promise<{
+  worlds: WorldSummary[];
+  storageInfo: StorageLocationInfo;
+}> {
   return request("/api/worlds");
 }
 

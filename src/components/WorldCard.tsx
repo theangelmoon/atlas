@@ -21,7 +21,7 @@ function formatUpdatedDate(iso: string): string {
 }
 
 export function WorldCard({ world, onOpen, onRequestDelete }: WorldCardProps) {
-  const preset = COVER_PRESETS[world.coverPreset] ?? COVER_PRESETS.cartografia;
+  const preset = COVER_PRESETS[world.coverPreset] ?? COVER_PRESETS.atlas;
 
   return (
     <article className="world-card">

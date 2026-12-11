@@ -11,7 +11,7 @@
 
 ## 2. Visão
 
-Um app de desktop para criar e explorar mundos (campanhas de D&D, cenários de peças de teatro, etc.), com IA generativa para texto e imagens.
+Um app de desktop para criar e explorar mundos, com IA generativa para texto e imagens. Suporta três tipos de projeto, cada um com sua organização: **campanhas de RPG** (com mapas, fichas de personagem, rolador de dados e, numa segunda fase, mesas online), **peças de teatro** e **livros** (ambos com editor de escrita estilo máquina de escrever).
 
 É uma alternativa ao World Anvil, que parece **preencher formulários**. Este app deve parecer **explorar e descobrir um mundo**.
 
@@ -24,6 +24,7 @@ O problema que resolve: ao improvisar, o mestre sente o mundo "raso" porque não
 3. **Captura rápida.** Durante o jogo, registrar uma ideia deve levar poucos segundos.
 4. **A IA conhece o mundo.** Ao gerar conteúdo, a IA deve consultar o que já existe no mundo e não contradizê-lo.
 5. **Bonito e atrativo de olhar.** A aparência importa tanto quanto a função.
+6. **Pensado para o momento da narração.** As telas usadas durante o jogo (principalmente o Escudo do Mestre) precisam ser rápidas, com poucos cliques, sem janelas de confirmação desnecessárias e sem nunca obrigar o mestre a parar de narrar.
 
 ## 4. Três cenas de uso (os testes do produto)
 
@@ -31,23 +32,50 @@ O problema que resolve: ao improvisar, o mestre sente o mundo "raso" porque não
 2. **Depois da sessão:** o mestre cola notas bagunçadas e o app atualiza o mundo, mostrando o que mudou e quais ganchos ficaram abertos.
 3. **Teatro:** o mestre importa uma peça (texto de Google Docs) e vê personagens, cenários e relações, podendo pedir ideias de cenas no mesmo universo.
 
-## 5. Estrutura do app
+## 5. Tipos de projeto e organização das abas
 
-**Tela inicial:** lista de mundos como cartões com capa. O usuário escolhe um e entra.
+**Tela inicial:** lista de projetos como cartões com capa. Ao criar um projeto novo, o usuário escolhe o **tipo**: **Campanha de RPG**, **Peça de teatro** ou **Livro**. O tipo define quais abas aparecem por padrão e quais ferramentas ficam disponíveis. Depois de criado, o usuário pode ativar ou desativar abas à vontade.
 
-**Dentro de cada mundo, abas** (cada mundo pode ativar ou desativar abas):
+Todos os tipos compartilham a mesma base de dados (entidades, relações, mapas, linha do tempo). O que muda é **a organização e as ferramentas**.
 
+### Campanha de RPG
 | Aba | O que mostra |
 |---|---|
 | Mapa | O mundo explorável, com marcadores ligados a cidades, casas e locais |
 | Casas e facções | Cartas das casas nobres, com teia de alianças e rivalidades |
-| Personagens | NPCs e figuras importantes |
+| Personagens | NPCs e figuras importantes do mundo |
+| **Escudo do Mestre** | Painel de uso durante a narração: onde o grupo está, atalhos de personagens, fichas rápidas de monstros (ver seção 7) |
+| **Fichas** | Gerenciador de fichas individuais (jogadores e NPCs), com rolador de dados integrado |
 | Itens | Objetos e relíquias, com imagem |
 | Linha do tempo | Eventos do passado e da campanha |
 | Radar | "O que aprofundar?": lacunas do mundo, com sugestões |
-| Sessões | Notas soltas e captura rápida para o jogo |
+| Sessões | Notas soltas e captura rápida para o jogo (usa o editor de escrita) |
+| **Escrita** | Editor estilo máquina de escrever para crônicas da campanha, lore e histórias do mundo |
+| **Dados** | Rolador de dados avulso (também acessível de qualquer aba) |
+| **Mesa online** | *(Fase 2, só na versão web)* Salas com mapa de grid, tokens, dados e fichas do Atlas (ver seção 14) |
 
-Para mundos de teatro, poderão existir abas como Cenas, Atos e Cenários.
+### Peça de teatro
+| Aba | O que mostra |
+|---|---|
+| **Escrita** | Editor estilo máquina de escrever, com formato de roteiro e marcação de emoções (ver seção 7) |
+| Estrutura | Atos e cenas, em ordem, com resumo de cada uma |
+| Personagens | Elenco, com descrição, objetivos e relações |
+| Cenários | Locais da peça (e, opcionalmente, planta do palco como mapa) |
+| Linha do tempo | Eventos da história |
+| Radar | Lacunas (ex.: "este personagem não aparece em nenhuma cena") |
+| Notas | Ideias soltas e referências |
+
+### Livro
+| Aba | O que mostra |
+|---|---|
+| **Escrita** | Editor estilo máquina de escrever, organizado por capítulos (ver seção 7) |
+| Capítulos | Lista de capítulos e cenas, com resumo e contagem de palavras |
+| Personagens | Personagens, com descrição, arco e relações |
+| Locais e mapa | Lugares do livro, com mapa opcional |
+| Itens | Objetos importantes |
+| Linha do tempo | Cronologia da história e do mundo |
+| Radar | Lacunas e pontas soltas |
+| Notas | Pesquisa, ideias e referências |
 
 ## 6. REGRA CRÍTICA: dados compartilhados
 
@@ -86,41 +114,188 @@ As abas são **janelas diferentes para os mesmos dados**, nunca compartimentos s
 - Brasões, retratos, itens e locais, com um **estilo visual do mundo** reaproveitado nos pedidos para manter consistência.
 - Mesma ideia de provedor trocável (`generateImage`).
 
-## 8. Armazenamento e segurança dos dados
+### Escudo do Mestre (Campanha de RPG)
+Uma aba pensada para ser usada **enquanto o mestre narra**. Deve ser rápida, clara e exigir pouquíssimos cliques. É um painel único, organizado em áreas, que o mestre consegue ler de relance.
+
+**1. Onde estamos (faixa fixa no topo):**
+- Mostra a **localização atual do grupo** em níveis, por exemplo: *Região X › Reino X › Cidade X › Taverna do Fulano*. Os níveis seguem a hierarquia do mapa e das entidades do mundo.
+- Clicar em qualquer nível abre a ficha daquele lugar em um **painel lateral**, sem sair do Escudo.
+- Trocar de lugar deve ser instantâneo: uma busca rápida (digitar o nome do lugar) ou clicar no mapa em miniatura. O app lembra os últimos lugares visitados.
+- Campo de **situação atual** em texto livre (ex.: "noite, chuva forte, o grupo está sendo seguido") e etiquetas rápidas (clima, hora do dia, clima social).
+- O que está fixado aqui fica **salvo na sessão**, e ao reabrir o app o mestre volta exatamente de onde parou.
+
+**2. Atalhos de personagens:**
+- O mestre **arrasta** (ou adiciona por busca) fichas de jogadores e NPCs do mundo para o Escudo, e eles viram **cartões compactos**: nome, retrato, CA, PV atuais/máximos e condições (ex.: envenenado, caído).
+- Os PV podem ser alterados direto no cartão (botões de + e −, ou digitando um número), sem abrir a ficha completa.
+- Clicar no cartão abre a ficha completa no painel lateral.
+- **Regra de dados compartilhados (seção 6):** o cartão é apenas uma janela para a ficha real. Mudar os PV no Escudo muda na ficha, e vice-versa.
+
+**3. Fichas rápidas (monstros e figurantes criados na hora):**
+- Botão sempre visível para criar uma **ficha simplificada em segundos**, com: nome, PV, CA, os seis atributos, ataques (nome, bônus para acertar e dano) e uma linha de notas.
+- Os **ataques têm botão de rolar**: um clique rola o ataque e o dano usando o rolador de dados.
+- **Duplicar com numeração automática**: criar "Goblin" uma vez e pedir 4 cópias gera Goblin 1, Goblin 2, Goblin 3 e Goblin 4, cada um com seus próprios PV.
+- O app deve oferecer **modelos rápidos** (ex.: "criatura pequena", "criatura média", "chefe"), que o mestre pode ajustar e salvar como seus próprios modelos.
+- Fichas rápidas são **temporárias por padrão** e podem ser descartadas ao fim do encontro. Um botão permite **salvá-las como entidades permanentes** do mundo (por exemplo, um monstro que virou vilão recorrente).
+
+**4. Ferramentas de apoio no mesmo painel:**
+- **Rolador de dados** sempre à mão.
+- **Rastreador de iniciativa** simples e opcional: ordem de turnos, indicação de quem está agindo e contagem de rodadas.
+- **Notas rápidas** para anotar o que acabou de ser inventado, com ligação a entidades por `[[Nome]]`.
+- Atalho de teclado para busca rápida de qualquer entidade do mundo.
+
+**Como deve ser usado:**
+- As áreas podem ser **reorganizadas e redimensionadas** pelo mestre, e o layout fica salvo.
+- Ter um **modo narração**: interface mais limpa, com texto maior e menos elementos, só o essencial.
+- Tudo é salvo automaticamente. Nenhuma ação comum (alterar PV, trocar de lugar, adicionar cartão) deve pedir confirmação. Ações destrutivas (apagar) devem permitir **desfazer**.
+
+### Escrita estilo máquina de escrever (Teatro, Livro e Campanha de RPG)
+- Editor limpo, em tela cheia se o usuário quiser, com **fonte monoespaçada** de aparência de máquina de escrever.
+- **Rolagem "typewriter":** a linha em que se escreve fica sempre no centro da tela, e o texto sobe conforme se digita.
+- **Modo foco:** escurece tudo ao redor, deixando só o parágrafo atual em destaque (liga e desliga).
+- Som opcional de teclas de máquina de escrever (desligado por padrão).
+- Contagem de palavras, meta diária opcional e salvamento automático constante.
+- **Histórico de versões**: o usuário pode voltar a um rascunho anterior de qualquer capítulo ou cena.
+- **Formatação agradável e simples**: tamanho da fonte, **negrito**, *itálico*, <u>sublinhado</u> e cor da fonte, com visual limpo, sem barras de ferramentas pesadas.
+- **Atalhos de teclado que ligam e desligam** cada formatação: o mesmo atalho ativa e, ao ser pressionado de novo, desativa. Sugestão de atalhos (a IA pode ajustar para evitar conflitos com o navegador ou o sistema):
+  - `Ctrl+B` negrito, `Ctrl+I` itálico, `Ctrl+U` sublinhado
+  - `Ctrl+Shift+>` aumenta e `Ctrl+Shift+<` diminui o tamanho da fonte
+  - um atalho para abrir a paleta de cores da fonte
+  - No Mac, usar `Cmd` no lugar de `Ctrl`.
+- **Painel didático de atalhos no canto da tela**: um quadro pequeno e discreto, sempre visível enquanto se escreve, que lista os atalhos de formatação com um ícone e a tecla de cada um. Ele **mostra o estado atual**: se o negrito está ligado, o item do negrito fica destacado em azul. Pode ser **recolhido ou escondido** com um clique, e o app lembra a escolha.
+- A formatação é **mantida no salvamento e na exportação** para PDF e Word.
+- **Campanha de RPG:** o mesmo editor é usado nas abas Escrita e Sessões, para crônicas, lore e notas de jogo.
+- Menções `[[Nome]]` a personagens, locais e itens dentro do texto, ligadas às entidades do projeto.
+- **Teatro:** formatação de roteiro (nome do personagem, fala, rubrica/indicação de cena), com atalhos de teclado para alternar entre elas, e organização por ato e cena.
+- **Livro:** organização por capítulos e cenas, que podem ser reordenados arrastando.
+- Exportação para **PDF** e **Word (.docx)**, além de Markdown (ver "Exportação de textos" abaixo).
+- A IA pode ser chamada de dentro do editor (ex.: "continue este trecho", "sugira falas para este personagem"), **sempre como sugestão**, nunca inserindo texto sozinha.
+
+### Marcação de emoções (Peça de teatro)
+Ferramenta para marcar **qual emoção domina cada trecho do roteiro**, usando uma cor de fundo suave atrás do texto.
+
+- O usuário **seleciona um trecho** (uma fala, uma rubrica ou várias linhas) e escolhe a emoção em um pequeno menu que aparece junto à seleção. O trecho ganha um **fundo colorido fraquinho**, sem atrapalhar a leitura. O sublinhado e as demais formatações são independentes e não precisam ser usados para marcar emoções.
+- **Emoções já incluídas** (o usuário pode editá-las ou apagá-las): Alegria (amarelo), Tristeza (azul), Raiva (vermelho), Medo (roxo), Surpresa (laranja), Nojo (verde) e Amor (rosa).
+- **Criar emoção própria:** botão "Nova emoção", onde o usuário dá um **nome** e escolhe uma **cor**. A nova emoção entra na lista e fica disponível para marcar outros trechos. Emoções criadas ficam salvas no projeto e podem ser **renomeadas, recoloridas ou apagadas**. Apagar uma emoção remove apenas a marcação de cor, **nunca o texto**.
+- Selecionar um trecho que já tem emoção e escolher outra **troca** a marcação. Existe também a opção **"Remover emoção"**.
+- As cores de fundo devem ser **translúcidas**, legíveis tanto no tema claro quanto no escuro.
+- O painel de atalhos do canto da tela também mostra as emoções, para uso rápido (ex.: atalhos numéricos para as primeiras emoções da lista).
+- **Extras simples e opcionais:** uma **legenda** com as emoções usadas, e a opção de **ver apenas os trechos de uma emoção** (ex.: encontrar todas as falas de Raiva) ou **o resumo emocional por cena** (que emoções predominam em cada cena).
+- Ao exportar, o usuário escolhe se as cores de emoção **aparecem ou não** no PDF e no Word.
+- Esta ferramenta é feita para o teatro, mas pode ficar disponível também no Livro e na Campanha de RPG, se for fácil de ativar.
+
+### Exportação de textos (Teatro, Livro e Campanha de RPG)
+- Qualquer texto escrito no editor estilo máquina de escrever pode ser exportado para **PDF** ou **Word (.docx)**, em qualquer tipo de projeto.
+- O usuário escolhe **o que exportar**: o texto inteiro, um capítulo, um ato, uma cena ou uma sessão.
+- A formatação (negrito, itálico, sublinhado, cor, tamanho) é mantida. As marcações de emoção são opcionais, como descrito acima.
+- **Aparência do documento:** fonte de máquina de escrever, margens confortáveis, numeração de páginas e título do projeto. No **teatro**, respeitar a formatação de roteiro (nome do personagem, falas e rubricas bem distinguidos). No **livro**, capítulos começando em página nova.
+- O arquivo gerado deve abrir corretamente no Word, no Google Docs e em leitores de PDF.
+- Usar bibliotecas prontas para gerar os arquivos, em vez de criar o formato do zero.
+- O usuário escolhe onde salvar o arquivo.
+
+### Fichas de personagem (Campanha de RPG)
+Um **gerenciador de fichas individuais**. Cada ficha pertence a um personagem (jogador ou NPC) e pode ser ligada à entidade correspondente no mundo.
+
+**Fichas totalmente personalizáveis:**
+- A ficha é feita de **seções** (ex.: "Atributos", "Perícias", "Inventário"), e cada seção contém **campos**.
+- O usuário pode **criar, renomear, reordenar e apagar** seções e campos livremente.
+- Tipos de campo: texto curto, texto longo, número, caixa de marcar, lista (ex.: inventário), barra (ex.: pontos de vida atuais/máximos) e **campo calculado**.
+- **Campos calculados** usam fórmulas que referenciam outros campos (ex.: `modificador = floor((valor - 10) / 2)`). Alterar um valor atualiza automaticamente tudo que depende dele.
+- O usuário pode **salvar uma ficha como template** e reutilizá-la, e criar fichas para outros sistemas, não só D&D.
+
+**Aba "História" dentro da ficha:**
+- Cada ficha tem **duas abas internas**: **Ficha** (a parte mecânica, com atributos, perícias, ataques e afins) e **História** (a parte narrativa).
+- A aba História tem espaço para **história do personagem**, **personalidade** e **aparência descrita**, cada um em sua própria seção com texto livre. Usa o mesmo editor de texto do app, com formatação e menções `[[Nome]]` a outras entidades do mundo.
+- O usuário pode **adicionar seções próprias** à aba História (ex.: "Medos", "Relações importantes", "Segredos"), como já faz na parte mecânica.
+- Pode incluir uma **imagem de retrato** do personagem.
+- Vale para **todas as fichas**, não só a de D&D 5e. O template de D&D 5e já vem com a aba História pronta.
+- O que é escrito ali alimenta a **ficha do personagem no mundo**, o **Radar** (ex.: "este NPC não tem aparência descrita") e o **contexto da IA**, para que ela respeite a personalidade do personagem.
+
+**Template de D&D 5e (já incluído):**
+- Informações básicas: nome, classe, raça, antecedente, alinhamento, nível, experiência.
+- Seis atributos (Força, Destreza, Constituição, Inteligência, Sabedoria, Carisma) com **modificadores calculados automaticamente**.
+- **Bônus de proficiência** calculado a partir do nível.
+- Salvaguardas e as 18 perícias, com marcação de proficiência e **bônus total calculado automaticamente**.
+- Classe de Armadura, iniciativa, deslocamento, pontos de vida (atual, máximo, temporário), dados de vida e salvaguardas contra a morte.
+- Ataques, magias (truques, espaços de magia por nível e lista de magias), equipamento e moedas, características e talentos, traços de personalidade, história.
+- **Cada perícia, atributo, salvaguarda e ataque pode ser clicado para rolar** o dado correspondente (ex.: clicar em "Furtividade" rola 1d20 + bônus daquela perícia).
+- Usar apenas regras e termos do SRD 5.1 (licença aberta CC-BY 4.0). **Não copiar texto de livros oficiais protegidos por direitos autorais.**
+
+### Rolador de dados
+- Todos os dados comuns: **d4, d6, d8, d10, d12, d20 e d100**, além de **dado com número de lados personalizado** (ex.: d3, d30).
+- Escolher a **quantidade** de dados e um **modificador** (ex.: 3d6 + 2).
+- Aceitar **notação por texto** (ex.: `2d8+3`, `4d6 menor 3` descartando o menor resultado).
+- **Vantagem e desvantagem** em d20 com um clique (rola dois e fica com o maior ou o menor).
+- Mostrar cada dado individualmente e o total, com uma animação simples e agradável.
+- **Histórico de rolagens** da sessão.
+- Rolagens usam um gerador de números aleatórios de qualidade (`crypto.getRandomValues`), garantindo resultados justos, e cada lado tem exatamente a mesma chance.
+- Acessível de dois jeitos: pela aba **Dados** e por um **botão flutuante** em qualquer tela, para uso rápido durante o jogo.
+
+## 8. Aparência e tema
+
+**Identidade visual do Atlas:**
+- **Cor principal: azul `#22a2e0`.**
+- **Cor secundária: branco acinzentado `#e5e7ea`.**
+- Botões, destaques, ícones ativos e a aba selecionada usam o azul principal. Fundos e textos usam variações do `#e5e7ea` (no tema claro e no escuro).
+
+**Símbolo (logotipo) do Atlas:**
+- Uma **rosa dos ventos** simples e minimalista, na cor **`#e5e7ea`**, sobre um **fundo azul `#22a2e0`**.
+- Sugestão de desenho: quadrado com cantos arredondados (formato de ícone de aplicativo), rosa dos ventos centralizada com as quatro pontas principais (norte, sul, leste e oeste) e, se ficar elegante, quatro pontas menores nas diagonais. A ponta do norte pode ser um pouco mais longa. Um pequeno círculo ou ponto no centro é opcional. Linhas retas, sem sombras, sem degradês e sem textos.
+- Criar o logotipo como **SVG** (imagem vetorial que não perde qualidade) e gerar também as versões necessárias (PNG e ícone do aplicativo) para o ícone do app de desktop.
+- Usar o logotipo no **ícone do app, na tela inicial e na aba do navegador** (favicon).
+- Em versões pequenas, a rosa dos ventos deve continuar legível. Se necessário, simplificar para só as quatro pontas principais.
+
+**Seletor de tema com slider:**
+- Nas configurações (e em um atalho fácil de achar), um **slider** vai de **tema claro** a **tema escuro**.
+- O slider deve ser **contínuo**: posições intermediárias criam um meio-termo suave entre os dois temas. (Se isso ficar complicado de implementar, aceitar a versão com apenas duas posições, clara e escura.)
+- A escolha do usuário fica **salva** e é aplicada sempre que o app abre.
+- Implementar as cores como **variáveis centralizadas** (cor de fundo, de texto, de destaque, etc.), para que mudar o tema ou ajustar uma cor seja fácil e consistente em todo o app.
+
+**Cuidados de legibilidade:**
+- O azul `#22a2e0` tem pouco contraste como cor de texto pequeno em fundo claro. Usá-lo para **botões, ícones, bordas e destaques**, e usar um tom mais escuro de azul quando for necessário texto azul.
+- Texto em cima de botões azuis deve ser escuro ou branco, escolhendo o de melhor contraste.
+
+## 9. Armazenamento e segurança dos dados
 
 - **Um mundo = um arquivo** no computador do usuário (SQLite).
 - **Salvamento automático** a cada alteração.
 - **Backup automático** em uma pasta escolhida pelo usuário (ex.: pasta do Google Drive ou Dropbox), mantendo as últimas versões.
-- **Exportação** para Markdown/texto comum, para o usuário nunca ficar refém do app.
+- **Exportação** para Markdown/texto comum e para PDF e Word, para o usuário nunca ficar refém do app.
 - Antes de qualquer mudança destrutiva (apagar entidade, importar), pedir confirmação e permitir desfazer.
 
-## 9. Stack técnica
+## 10. Stack técnica
 
 Escolher sempre o caminho **mais comum e simples**:
 
 - **Linguagem:** TypeScript
 - **Interface:** React + Vite
 - **Banco de dados:** SQLite (um arquivo por mundo)
-- **Editor de texto com links `[[assim]]`:** TipTap
+- **Editor de texto com links `[[assim]]` e formatação:** TipTap, com as extensões de negrito, itálico, sublinhado, cor e tamanho de fonte
+- **Fórmulas das fichas:** biblioteca pronta de avaliação de expressões matemáticas (ex.: mathjs ou expr-eval), sem inventar um interpretador próprio
 - **Mapa:** biblioteca de canvas simples (ex.: Konva) ou Leaflet em modo imagem
 - **Início:** rodar como **app web local** no navegador. Quando estável, empacotar como app de desktop (Electron ou Tauri).
 - Evite tecnologias exóticas ou muito novas.
 
-## 10. Ordem de construção
+## 11. Ordem de construção
 
-Construir **uma etapa por vez**, só avançando quando a anterior estiver funcionando e testada pelo usuário.
+Construir **uma etapa por vez**, só avançando quando a anterior estiver funcionando e testada pelo usuário. O usuário pode reordenar etapas se quiser.
 
-1. Estrutura do projeto, tela de mundos (criar, abrir, apagar) e salvamento em SQLite
-2. Aba **Mapa**: importar imagem, criar marcadores, ligar a entidades
-3. Entidades básicas e aba **Casas e facções** (cartas)
-4. Aba **Radar** (primeiro com regras simples, depois com IA)
-5. Aba **Sessões** e captura rápida
-6. Backup automático e exportação
-7. IA de texto integrada ao mundo
-8. Personagens, Itens, Linha do tempo
-9. IA de imagem, importação de Google Docs, empacotamento como app de desktop
+1. Estrutura do projeto, tela de projetos (criar, abrir, apagar, escolher o tipo), salvamento em SQLite, **identidade visual (cores e logotipo em rosa dos ventos) e tema claro/escuro com slider**
+2. **Rolador de dados** (pequeno e útil desde cedo; depois é reaproveitado pelas fichas e pelo Escudo do Mestre)
+3. Aba **Mapa**: importar imagem, criar marcadores, ligar a entidades
+4. Entidades básicas e aba **Casas e facções** (cartas)
+5. **Fichas de personagem**: seções e campos personalizáveis, **aba História** (história, personalidade e aparência), campos calculados, depois o **template de D&D 5e** com rolagem integrada
+6. **Escudo do Mestre**: faixa "Onde estamos", cartões de personagens, fichas rápidas de monstros, iniciativa e notas rápidas
+7. Aba **Radar** (primeiro com regras simples, depois com IA)
+8. Aba **Sessões** e captura rápida
+9. Backup automático e exportação
+10. **Editor estilo máquina de escrever** com formatação e painel de atalhos (usado em Teatro, Livro e Campanha), **exportação para PDF e Word**, **marcação de emoções** no teatro, e os tipos **Peça de teatro** e **Livro** com suas abas próprias
+11. IA de texto integrada ao mundo
+12. Itens, Linha do tempo e demais abas
+13. IA de imagem, importação de Google Docs, empacotamento como app de desktop
 
-## 11. Como a IA de código deve trabalhar
+> **Atenção:** as Etapas 1 a 13 formam a **Fase 1** (app local, em desktop). A **Fase 2** (Atlas Web, contas e mesas online, seção 14) **só começa depois que a Fase 1 estiver pronta e testada**. As regras de preparação da seção 14.1, porém, valem **desde a Etapa 1**.
+
+## 12. Como a IA de código deve trabalhar
 
 - **Passos pequenos.** Faça uma coisa, mostre como testar e espere o retorno do usuário antes de seguir.
 - **Explique como abrir e testar** cada etapa, com instruções passo a passo para quem não programa.
@@ -130,7 +305,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - **Se errar ou travar**, diga o que aconteceu de forma honesta e proponha a correção.
 - **Mantenha este arquivo atualizado** com as decisões tomadas e o que já foi feito (seção abaixo).
 
-## 12. Registro de progresso
+## 13. Registro de progresso
 
 *(a IA de código atualiza esta seção ao fim de cada etapa)*
 
@@ -143,11 +318,106 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - [ ] Etapa 7
 - [ ] Etapa 8
 - [ ] Etapa 9
+- [ ] Etapa 10
+- [ ] Etapa 11
+- [ ] Etapa 12
+- [ ] Etapa 13
 
 ### Decisões tomadas
 
-- **Etapa 1 (Estrutura, tela de mundos e SQLite):**
-  - Projeto iniciado em TypeScript + React + Vite, com um servidor local simples em Express e SQLite nativo do Node.js (`node:sqlite`, sem necessidade de compiladores extras no Windows).
-  - **Um mundo = um arquivo `.sqlite`**, salvo na pasta `mundos/` dentro do projeto. Cada arquivo já nasce com as tabelas compartilhadas `world_meta`, `entities` e `relations` para as próximas etapas.
-  - Ao apagar um mundo, ele é movido para `mundos/_lixeira/` com opção de **Desfazer** na hora, evitando perda acidental de dados.
-  - Adicionado o atalho `abrir-atlas.bat` para abrir o app com um duplo clique e iniciar no navegador em `http://localhost:5173`.
+- **Etapa 1 (Estrutura, projetos por tipo, SQLite, identidade visual e preparação 14.1):**
+  - Projeto em TypeScript + React + Vite com servidor local Express e SQLite nativo (`node:sqlite`), além do atalho `abrir-atlas.bat`.
+  - **Camada compartilhada e isolamento de dados (14.1):** os tipos e regras dos projetos ficam em `shared/`, separados da interface (`src/`) e do banco (`server/`). O acesso ao banco segue o contrato `WorldRepository` (`shared/repository.ts`), implementado hoje pelo SQLite local (`SqliteWorldRepository`).
+  - **UUIDs e datas em todo registro (14.1):** cada projeto, entidade, relação e mídia (`assets`) recebe um UUID v4 gerado com `crypto.randomUUID()` e guarda `created_at` e `updated_at`. Projetos criados antes desta atualização são convertidos automaticamente para UUID ao abrir, sem perda de dados.
+  - **Três tipos de projeto:** Campanha de RPG, Peça de teatro e Livro, cada um com suas abas padrão configuráveis.
+  - **Identidade visual e tema:** cor principal azul `#22a2e0`, secundária `#e5e7ea`, logotipo minimalista em rosa dos ventos (`public/atlas-logo.svg`, `public/atlas-favicon.svg`, PNGs e `.ico`) e slider contínuo de tema claro/escuro com preferência salva no navegador.
+
+## 14. Fase 2: Atlas Web e mesas online
+
+> **Esta seção descreve uma fase futura. Não implementar nada daqui antes de a Fase 1 estar concluída**, exceto as preparações da seção 14.1, que devem ser respeitadas desde o início.
+
+### 14.1 Preparação desde já (regras para toda a Fase 1)
+Para que a Fase 2 não exija refazer o app, a Fase 1 deve seguir estas regras:
+- **Todo item** (mundo, entidade, ficha, mapa, marcador, etc.) recebe um **identificador único universal (UUID)**, nunca um número sequencial.
+- Todo registro guarda **data de criação** e **data da última alteração**.
+- O acesso ao banco de dados fica **isolado em uma camada própria** (nenhuma tela fala direto com o SQLite). Assim, no futuro, essa camada pode ler e gravar também na nuvem.
+- Dados não devem depender de **caminhos de arquivos do computador** (use referências internas para imagens, que possam ser enviadas à nuvem depois).
+- As **fichas de personagem** e as **rolagens de dados** devem ser módulos independentes da interface, para serem reaproveitados na versão web.
+- O código deve ficar organizado de modo que parte dele (interface, fichas, dados) possa ser compartilhada entre o app desktop e a versão web.
+
+### 14.2 Contas e integração entre Atlas Web e Atlas Desktop
+- O usuário pode **criar uma conta no Atlas Web** (e-mail e senha; login com Google como opção) e **entrar com a mesma conta no app de desktop**.
+- **Sincronização** entre os dois: o usuário escolhe quais mundos e fichas sincronizar. O app continua funcionando **offline** e sincroniza quando houver internet. O app local **nunca deixa de funcionar** por falta de conta.
+- Em caso de conflito (a mesma ficha alterada em dois lugares), manter **as duas versões** e avisar o usuário, em vez de apagar uma silenciosamente. Manter **histórico de versões** que permita recuperar.
+- Na versão web, o primeiro escopo é: **conta, biblioteca de personagens e fichas sincronizadas, e as mesas online**. Edição completa de mundos pelo navegador pode vir depois.
+- Dados privados por padrão: **nada do mundo de um usuário é público ou visível a outros** sem ele compartilhar.
+- Incluir recuperação de senha, **exclusão de conta com remoção dos dados**, política de privacidade e aviso de uso de dados, em linha com a LGPD.
+
+### 14.3 Mesas online (salas)
+**Salas:**
+- O mestre **cria uma sala**, define uma **senha de entrada** e recebe um **link** para compartilhar.
+- Jogadores entram com o link e a senha. Podem entrar **sem conta (como convidados)**, mas, **com conta Atlas, podem trazer os próprios personagens e fichas**.
+- O mestre pode **expulsar** jogadores, **trocar a senha** e **fechar a sala**. A sala **guarda seu estado** (mapa e tokens), para a mesa ser retomada na sessão seguinte.
+
+**Mapa de grid:**
+- O mestre cria um mapa a partir de uma **imagem** (do computador, ou das imagens de mapa do próprio Atlas) ou de um **grid vazio**.
+- Configuração do **tamanho da célula**, alinhamento do grid com a imagem, **encaixe dos tokens no grid** (ligável e desligável), **zoom** e **arrastar a visão**, e uma **régua** para medir distâncias.
+- Grid quadrado no início. Grid hexagonal fica para depois.
+
+**Tokens:**
+- Criar tokens com **imagem** (do computador ou o retrato de uma ficha do Atlas), com **nome**.
+- **Mover arrastando**, **redimensionar** (tamanhos prontos como 1x1, 2x2, 3x3 casas, e livre) e **rotacionar**.
+- **Camadas**: mapa, objetos e tokens, e uma camada de **anotações só do mestre**.
+- O mestre pode **ocultar** tokens dos jogadores e **travar** tokens para não serem movidos sem querer.
+- **Permissões:** jogadores movem **apenas os próprios tokens**. O mestre move todos.
+- Tudo se atualiza **em tempo real** para todos na sala.
+
+**Fichas do Atlas na sala:**
+- O jogador com conta **escolhe um personagem do Atlas** e o vincula a um token.
+- O jogador abre a ficha em um painel lateral e **rola dados a partir dela** (perícias, ataques, etc.).
+- A sala **referencia a ficha real do jogador**, em vez de copiá-la. Alterar os PV na sala altera a ficha, de acordo com a regra de dados compartilhados (seção 6).
+- O mestre vê o que os jogadores **liberarem para a sala**, e esse acesso termina quando o jogador sai.
+- O mestre pode transformar uma **ficha rápida do Escudo do Mestre** (um monstro, por exemplo) em um **token com um clique**.
+- O mestre escolhe **o que os jogadores veem** nos tokens de monstros (por exemplo, esconder PV exatos).
+
+**Dados e comunicação:**
+- **Rolador de dados compartilhado**: todos veem o resultado de cada rolagem, com o nome de quem rolou. O mestre pode fazer **rolagens secretas**.
+- **Histórico de rolagens** e um **chat de texto simples** na sala.
+- Opcional: **iniciativa compartilhada** e um "ping" para apontar um local no mapa.
+
+**Fora do escopo por enquanto:** voz e vídeo (os jogadores usam Discord ou similar), névoa de guerra dinâmica e iluminação, automação de regras.
+
+### 14.4 Segurança
+- A **senha da sala** é guardada de forma segura (nunca em texto puro).
+- As **permissões são conferidas no servidor**, e não apenas na tela. Um jogador não deve conseguir mexer no que não é dele mesmo adulterando o navegador.
+- Limitar o **tamanho e o tipo de arquivos enviados** (imagens), para evitar abusos.
+- Nenhuma chave secreta pode ficar no código da página.
+
+### 14.5 Abordagem técnica (sugestão)
+- Esta fase exige **um servidor, um banco de dados online, autenticação e comunicação em tempo real**. Em vez de construir tudo do zero, **preferir um serviço pronto** que ofereça banco de dados, login, armazenamento de imagens e tempo real (por exemplo, Supabase ou Firebase). A IA de código deve apresentar **duas opções com recomendação** antes de escolher.
+- Conferir **limites e custos dos planos gratuitos** antes de decidir, e avisar o usuário se uma escolha puder gerar custos.
+- Mapa e tokens: reaproveitar a mesma biblioteca de canvas usada no mapa do Atlas (Konva ou similar).
+- A **inspiração é a experiência de uso do Owlbear Rodeo**. Não copiar código, nome, textos ou identidade visual de nenhum produto existente.
+
+### 14.6 Ordem de construção da Fase 2
+1. Contas (cadastro, login, recuperação de senha) no Atlas Web e login no app desktop
+2. Sincronização de fichas e personagens entre web e desktop
+3. Salas com senha, link e entrada de jogadores
+4. Mapa de grid com imagem de fundo
+5. Tokens (criar, mover, redimensionar, camadas, permissões)
+6. Rolador de dados compartilhado e chat
+7. Vincular fichas do Atlas aos tokens e rolar a partir delas
+8. Integração com o Escudo do Mestre (fichas rápidas viram tokens)
+9. Extras: iniciativa compartilhada, ping, ocultar PV de monstros, grid hexagonal
+
+Registro de progresso da Fase 2:
+
+- [ ] Etapa 1
+- [ ] Etapa 2
+- [ ] Etapa 3
+- [ ] Etapa 4
+- [ ] Etapa 5
+- [ ] Etapa 6
+- [ ] Etapa 7
+- [ ] Etapa 8
+- [ ] Etapa 9

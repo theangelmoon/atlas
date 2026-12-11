@@ -10,17 +10,41 @@ import {
   type WorldSummary,
   type WorldTabId,
 } from "../types";
+import { AtlasLogo } from "./AtlasLogo";
 import { compressCoverImage } from "./CreateWorldModal";
+import { ThemeSlider } from "./ThemeSlider";
 
 interface WorldWorkspaceProps {
   world: WorldSummary;
+  themeLevel: number;
+  onThemeChange: (next: number) => void;
   onBack: () => void;
   onUpdate: (id: string, input: UpdateWorldInput) => Promise<WorldSummary>;
 }
 
 type ActiveTab = "visao_geral" | WorldTabId;
 
-export function WorldWorkspace({ world, onBack, onUpdate }: WorldWorkspaceProps) {
+function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "Agora";
+  }
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+export function WorldWorkspace({
+  world,
+  themeLevel,
+  onThemeChange,
+  onBack,
+  onUpdate,
+}: WorldWorkspaceProps) {
   const [name, setName] = useState(world.name);
   const [tagline, setTagline] = useState(world.tagline);
   const [kind, setKind] = useState<WorldKind>(world.kind);
@@ -125,7 +149,7 @@ export function WorldWorkspace({ world, onBack, onUpdate }: WorldWorkspaceProps)
 
   const visibleTabs = WORLD_TABS.filter((tab) => enabledTabs.includes(tab.id));
   const selectedFutureTab = WORLD_TABS.find((tab) => tab.id === activeTab);
-  const activePreset = COVER_PRESETS[coverPreset] ?? COVER_PRESETS.cartografia;
+  const activePreset = COVER_PRESETS[coverPreset] ?? COVER_PRESETS.atlas;
 
   return (
     <div className="workspace-shell">
@@ -134,28 +158,32 @@ export function WorldWorkspace({ world, onBack, onUpdate }: WorldWorkspaceProps)
           <div className="workspace-title-row">
             <div className="workspace-title-left">
               <button type="button" className="btn btn-secondary" onClick={onBack}>
-                <ArrowLeft size={16} /> Todos os mundos
+                <ArrowLeft size={16} /> Todos os projetos
               </button>
+              <AtlasLogo size={26} />
               <input
                 type="text"
                 className="workspace-name-input"
                 value={name}
-                aria-label="Nome do mundo"
+                aria-label="Nome do projeto"
                 onChange={(event) => handleNameChange(event.target.value)}
               />
             </div>
 
-            <div className={`save-indicator ${saveState === "saving" ? "is-saving" : ""}`}>
-              <Check size={14} />
-              {saveState === "saving"
-                ? "Salvando no arquivo..."
-                : saveState === "error"
-                  ? "Erro ao salvar"
-                  : "Salvo automaticamente"}
+            <div className="workspace-title-right">
+              <ThemeSlider value={themeLevel} onChange={onThemeChange} />
+              <div className={`save-indicator ${saveState === "saving" ? "is-saving" : ""}`}>
+                <Check size={14} />
+                {saveState === "saving"
+                  ? "Salvando..."
+                  : saveState === "error"
+                    ? "Erro ao salvar"
+                    : "Salvo automaticamente"}
+              </div>
             </div>
           </div>
 
-          <nav className="workspace-tabs" aria-label="Abas do mundo">
+          <nav className="workspace-tabs" aria-label="Abas do projeto">
             <button
               type="button"
               className={`workspace-tab ${activeTab === "visao_geral" ? "is-active" : ""}`}
@@ -184,9 +212,9 @@ export function WorldWorkspace({ world, onBack, onUpdate }: WorldWorkspaceProps)
           <>
             <div className="workspace-grid">
               <section className="panel-card">
-                <h3>Sobre este mundo</h3>
+                <h3>Sobre este projeto</h3>
                 <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginTop: 0 }}>
-                  Tudo o que você editar aqui é salvo na hora dentro do arquivo deste mundo.
+                  Tudo o que você editar aqui é salvo na hora no banco SQLite deste projeto.
                 </p>
 
                 <div className="field-group">
@@ -197,7 +225,7 @@ export function WorldWorkspace({ world, onBack, onUpdate }: WorldWorkspaceProps)
                     id="workspace-tagline"
                     className="field-textarea"
                     rows={3}
-                    placeholder="Escreva uma frase sobre o clima, o conflito ou a ideia central desse mundo..."
+                    placeholder="Escreva uma frase sobre o clima, o conflito ou a ideia central..."
                     value={tagline}
                     onChange={(event) => handleTaglineChange(event.target.value)}
                   />
@@ -235,7 +263,7 @@ export function WorldWorkspace({ world, onBack, onUpdate }: WorldWorkspaceProps)
                     {coverImage ? (
                       <img
                         src={coverImage}
-                        alt="Capa do mundo"
+                        alt="Capa do projeto"
                         style={{ width: "100%", height: "100%", objectFit: "cover" }}
                       />
                     ) : null}
@@ -288,68 +316,50 @@ export function WorldWorkspace({ world, onBack, onUpdate }: WorldWorkspaceProps)
 
               <section className="panel-card">
                 <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-                  <Database size={20} color="#d9a441" />
-                  <h3 style={{ margin: 0 }}>Arquivo e segurança</h3>
+                  <Database size={20} className="accent-icon" />
+                  <h3 style={{ margin: 0 }}>Registro e segurança</h3>
                 </div>
                 <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", lineHeight: 1.6 }}>
-                  Cada mundo do Atlas é um arquivo SQLite independente no seu computador. Se você fechar o
-                  navegador agora e abrir depois, tudo continuará aqui.
+                  Cada projeto do Atlas é salvo em um arquivo SQLite próprio, identificado por um código
+                  único universal (UUID) que nunca muda — já preparado para sincronizar no futuro.
                 </p>
 
-                <div
-                  style={{
-                    background: "var(--bg-canvas)",
-                    border: "1px solid var(--border-subtle)",
-                    borderRadius: 10,
-                    padding: 14,
-                    fontSize: "0.85rem",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 8,
-                  }}
-                >
-                  <div>
-                    <span style={{ color: "var(--text-muted)" }}>Arquivo: </span>
-                    <strong>{world.fileName}</strong>
-                  </div>
+                <div className="info-box">
                   <div style={{ wordBreak: "break-all" }}>
-                    <span style={{ color: "var(--text-muted)" }}>Pasta: </span>
-                    <code>{world.filePath}</code>
+                    <span style={{ color: "var(--text-muted)" }}>Identificador único (UUID): </span>
+                    <code>{world.id}</code>
+                  </div>
+                  <div>
+                    <span style={{ color: "var(--text-muted)" }}>Criado em: </span>
+                    <strong>{formatDateTime(world.createdAt)}</strong>
+                  </div>
+                  <div>
+                    <span style={{ color: "var(--text-muted)" }}>Última alteração: </span>
+                    <strong>{formatDateTime(world.updatedAt)}</strong>
                   </div>
                   <div>
                     <span style={{ color: "var(--text-muted)" }}>Entidades registradas: </span>
                     <strong>{world.entityCount}</strong>
-                    <span style={{ color: "var(--text-muted)" }}> (mapas, casas e NPCs chegam nas próximas etapas)</span>
                   </div>
                 </div>
 
-                <div
-                  style={{
-                    marginTop: 16,
-                    padding: 14,
-                    borderRadius: 10,
-                    background: "rgba(217, 164, 65, 0.08)",
-                    border: "1px solid var(--border-strong)",
-                    fontSize: "0.86rem",
-                    color: "var(--text-secondary)",
-                    lineHeight: 1.55,
-                  }}
-                >
-                  <strong style={{ color: "var(--accent-gold)" }}>Etapa 1 concluída:</strong> você já
-                  consegue criar mundos, abrir, editar o título/resumo com salvamento automático em SQLite e
-                  apagar com segurança. Na <strong>Etapa 2</strong>, a aba <strong>Mapa</strong> ganha vida!
+                <div className="stage-callout">
+                  <strong className="accent-link-text">Etapa 1 concluída:</strong> criação de projetos por
+                  tipo, salvamento automático em SQLite com UUID, identidade visual em azul e rosa dos
+                  ventos, e tema claro/escuro contínuo. Na <strong>Etapa 2</strong>, chega o{" "}
+                  <strong>Rolador de dados</strong>!
                 </div>
               </section>
             </div>
 
             <section className="panel-card" style={{ marginTop: 22 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <Layers size={20} color="#d9a441" />
-                <h3 style={{ margin: 0 }}>Abas ativas neste mundo</h3>
+                <Layers size={20} className="accent-icon" />
+                <h3 style={{ margin: 0 }}>Abas ativas neste projeto</h3>
               </div>
               <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", margin: "8px 0 0" }}>
-                Escolha quais abas fazem sentido para este projeto. Todas compartilharão os mesmos dados do
-                mundo.
+                Você pode ligar ou desligar qualquer aba a qualquer momento. Todas compartilham a mesma
+                base de dados do projeto.
               </p>
 
               <div className="tabs-toggle-grid">
@@ -366,7 +376,7 @@ export function WorldWorkspace({ world, onBack, onUpdate }: WorldWorkspaceProps)
                         type="checkbox"
                         checked={isEnabled}
                         readOnly
-                        style={{ marginTop: 3, accentColor: "#d9a441" }}
+                        className="tab-checkbox"
                       />
                       <div>
                         <div style={{ fontWeight: 600, fontSize: "0.9rem" }}>{tab.label}</div>
@@ -381,7 +391,10 @@ export function WorldWorkspace({ world, onBack, onUpdate }: WorldWorkspaceProps)
             </section>
           </>
         ) : (
-          <section className="panel-card" style={{ maxWidth: 640, margin: "24px auto", textAlign: "center", padding: 36 }}>
+          <section
+            className="panel-card"
+            style={{ maxWidth: 640, margin: "24px auto", textAlign: "center", padding: 36 }}
+          >
             <div className="empty-state-icon">
               {selectedFutureTab?.id === "mapa" ? <Compass size={28} /> : <Sparkles size={28} />}
             </div>
@@ -390,8 +403,8 @@ export function WorldWorkspace({ world, onBack, onUpdate }: WorldWorkspaceProps)
               {selectedFutureTab?.description}
               <br />
               <br />
-              Esta aba será construída na <strong>Etapa {selectedFutureTab?.stage}</strong> do plano, usando
-              este mesmo arquivo SQLite do mundo <strong>{world.name}</strong>.
+              Esta aba será construída na <strong>Etapa {selectedFutureTab?.stage}</strong> do plano,
+              usando esta mesma base SQLite do projeto <strong>{world.name}</strong>.
             </p>
             <button type="button" className="btn btn-primary" onClick={() => setActiveTab("visao_geral")}>
               Voltar para Visão geral

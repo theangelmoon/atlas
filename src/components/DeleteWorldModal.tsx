@@ -31,7 +31,7 @@ export function DeleteWorldModal({ world, onClose, onConfirm }: DeleteWorldModal
       >
         <div className="modal-header">
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <AlertTriangle size={22} color="#df646b" />
+            <AlertTriangle size={22} color="var(--danger)" />
             <h2 id="delete-world-title">Apagar "{world.name}"?</h2>
           </div>
           <button type="button" className="btn btn-ghost" onClick={onClose} aria-label="Fechar">
@@ -40,10 +40,8 @@ export function DeleteWorldModal({ world, onClose, onConfirm }: DeleteWorldModal
         </div>
 
         <p style={{ color: "var(--text-secondary)", lineHeight: 1.6, margin: "0 0 12px" }}>
-          O mundo sairá da sua tela inicial. Por segurança, o arquivo{" "}
-          <code style={{ color: "var(--text-primary)" }}>{world.fileName}</code> será guardado na pasta{" "}
-          <code style={{ color: "var(--text-primary)" }}>mundos/_lixeira</code> e você poderá desfazer a
-          exclusão na barra que aparece logo abaixo.
+          O projeto sairá da sua tela inicial. Por segurança, o arquivo dele será guardado na lixeira do
+          Atlas (<code>mundos/_lixeira</code>) e você poderá desfazer a exclusão logo em seguida.
         </p>
 
         <div className="modal-actions">
@@ -51,7 +49,7 @@ export function DeleteWorldModal({ world, onClose, onConfirm }: DeleteWorldModal
             Cancelar
           </button>
           <button type="button" className="btn btn-danger" onClick={handleConfirm} disabled={deleting}>
-            {deleting ? "Apagando..." : "Sim, apagar mundo"}
+            {deleting ? "Apagando..." : "Sim, apagar projeto"}
           </button>
         </div>
       </div>
