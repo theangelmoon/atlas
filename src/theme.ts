@@ -45,39 +45,39 @@ export function getThemeLabel(level: number): string {
 export function applyThemeLevel(level: number): void {
   const clamped = Math.max(0, Math.min(100, level));
   const root = document.documentElement;
-  const isLightHalf = clamped <= 48;
+  const normalized = clamped / 100;
 
-  // Within each half, smoothly interpolate background/surface tones derived from #e5e7ea
-  // while preserving strong text readability across every single slider position.
-  if (isLightHalf) {
-    const t = clamped / 48;
-    root.style.setProperty("--bg-canvas", lerpRgb([229, 231, 234], [191, 198, 208], t));
-    root.style.setProperty("--bg-surface", lerpRgb([245, 246, 248], [214, 220, 228], t));
-    root.style.setProperty("--bg-surface-hover", lerpRgb([255, 255, 255], [224, 229, 236], t));
-    root.style.setProperty("--bg-input", lerpRgb([235, 237, 240], [202, 209, 219], t));
-    root.style.setProperty("--bg-header", lerpRgb([229, 231, 234], [191, 198, 208], t));
-    root.style.setProperty("--text-primary", lerpRgb([20, 25, 32], [16, 20, 27], t));
-    root.style.setProperty("--text-secondary", lerpRgb([66, 75, 88], [46, 54, 66], t));
-    root.style.setProperty("--text-muted", lerpRgb([96, 106, 120], [70, 79, 92], t));
-    root.style.setProperty("--border-subtle", "rgba(20, 25, 32, 0.14)");
-    root.style.setProperty("--accent-text", lerpRgb([15, 107, 153], [11, 88, 128], t));
-    root.style.setProperty("--accent-soft", "rgba(34, 162, 224, 0.15)");
-    root.style.setProperty("--grid-line", "rgba(20, 25, 32, 0.035)");
+  // Continuous perceptual progression from #e5e7ea (0) through balanced slate gray (50) to #11161d (100)
+  const tCanvas = Math.pow(normalized, 0.76);
+  const tSurface = Math.pow(normalized, 0.66);
+
+  root.style.setProperty("--bg-canvas", lerpRgb([229, 231, 234], [17, 22, 29], tCanvas));
+  root.style.setProperty("--bg-surface", lerpRgb([245, 246, 248], [25, 32, 42], tSurface));
+  root.style.setProperty("--bg-surface-hover", lerpRgb([255, 255, 255], [33, 42, 55], tSurface));
+  root.style.setProperty("--bg-input", lerpRgb([236, 238, 241], [19, 24, 32], tCanvas));
+  root.style.setProperty("--bg-header", lerpRgb([229, 231, 234], [17, 22, 29], tCanvas));
+
+  // Switch text polarity cleanly at the perceptual midpoint (level 45)
+  const useDarkText = clamped < 45;
+  if (useDarkText) {
+    const tLight = clamped / 45;
+    root.style.setProperty("--text-primary", lerpRgb([18, 23, 30], [10, 14, 20], tLight));
+    root.style.setProperty("--text-secondary", lerpRgb([62, 70, 82], [28, 34, 44], tLight));
+    root.style.setProperty("--text-muted", lerpRgb([90, 99, 112], [44, 52, 64], tLight));
+    root.style.setProperty("--border-subtle", "rgba(15, 20, 28, 0.16)");
+    root.style.setProperty("--accent-text", lerpRgb([15, 107, 153], [9, 76, 112], tLight));
+    root.style.setProperty("--accent-soft", "rgba(34, 162, 224, 0.16)");
+    root.style.setProperty("--grid-line", "rgba(15, 20, 28, 0.045)");
     root.style.setProperty("--shadow-card", "0 14px 32px -18px rgba(15, 23, 34, 0.28)");
   } else {
-    const t = (clamped - 49) / 51;
-    root.style.setProperty("--bg-canvas", lerpRgb([65, 74, 87], [17, 22, 29], t));
-    root.style.setProperty("--bg-surface", lerpRgb([77, 87, 102], [25, 32, 42], t));
-    root.style.setProperty("--bg-surface-hover", lerpRgb([89, 100, 117], [33, 42, 55], t));
-    root.style.setProperty("--bg-input", lerpRgb([56, 64, 76], [19, 24, 32], t));
-    root.style.setProperty("--bg-header", lerpRgb([65, 74, 87], [17, 22, 29], t));
-    root.style.setProperty("--text-primary", "#e5e7ea");
-    root.style.setProperty("--text-secondary", lerpRgb([214, 219, 225], [182, 188, 196], t));
-    root.style.setProperty("--text-muted", lerpRgb([186, 193, 202], [136, 145, 156], t));
-    root.style.setProperty("--border-subtle", "rgba(229, 231, 234, 0.14)");
-    root.style.setProperty("--accent-text", lerpRgb([118, 209, 250], [73, 184, 237], t));
-    root.style.setProperty("--accent-soft", "rgba(34, 162, 224, 0.16)");
-    root.style.setProperty("--grid-line", "rgba(229, 231, 234, 0.025)");
+    const tDark = (clamped - 45) / 55;
+    root.style.setProperty("--text-primary", lerpRgb([245, 246, 248], [229, 231, 234], tDark));
+    root.style.setProperty("--text-secondary", lerpRgb([224, 228, 234], [182, 188, 196], tDark));
+    root.style.setProperty("--text-muted", lerpRgb([202, 208, 216], [136, 145, 156], tDark));
+    root.style.setProperty("--border-subtle", "rgba(229, 231, 234, 0.15)");
+    root.style.setProperty("--accent-text", lerpRgb([138, 218, 255], [73, 184, 237], tDark));
+    root.style.setProperty("--accent-soft", "rgba(34, 162, 224, 0.18)");
+    root.style.setProperty("--grid-line", "rgba(229, 231, 234, 0.03)");
     root.style.setProperty("--shadow-card", "0 18px 40px -20px rgba(0, 0, 0, 0.65)");
   }
 }
