@@ -1,0 +1,216 @@
+import { useState, type ChangeEvent, type FormEvent } from "react";
+import { ImagePlus, X } from "lucide-react";
+import {
+  COVER_PRESETS,
+  WORLD_KIND_LABELS,
+  type CoverPreset,
+  type CreateWorldInput,
+  type WorldKind,
+} from "../types";
+
+interface CreateWorldModalProps {
+  onClose: () => void;
+  onCreate: (input: CreateWorldInput) => Promise<void>;
+}
+
+export async function compressCoverImage(file: File): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Não foi possível ler a imagem escolhida."));
+    reader.readAsDataURL(file);
+  });
+
+  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("O arquivo escolhido não é uma imagem válida."));
+    img.src = dataUrl;
+  });
+
+  const maxWidth = 900;
+  const scale = image.width > maxWidth ? maxWidth / image.width : 1;
+  const width = Math.round(image.width * scale);
+  const height = Math.round(image.height * scale);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    return dataUrl;
+  }
+
+  context.drawImage(image, 0, 0, width, height);
+  return canvas.toDataURL("image/jpeg", 0.82);
+}
+
+export function CreateWorldModal({ onClose, onCreate }: CreateWorldModalProps) {
+  const [name, setName] = useState("");
+  const [tagline, setTagline] = useState("");
+  const [kind, setKind] = useState<WorldKind>("rpg");
+  const [coverPreset, setCoverPreset] = useState<CoverPreset>("cartografia");
+  const [coverImage, setCoverImage] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    try {
+      const compressed = await compressCoverImage(file);
+      setCoverImage(compressed);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao carregar imagem.");
+    }
+  }
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setError("Dê um nome ao seu mundo para começar.");
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    try {
+      await onCreate({
+        name: trimmedName,
+        tagline: tagline.trim(),
+        kind,
+        coverPreset,
+        coverImage,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível criar o mundo.");
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-panel"
+        onClick={(event) => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-world-title"
+      >
+        <div className="modal-header">
+          <h2 id="create-world-title">Criar novo mundo</h2>
+          <button type="button" className="btn btn-ghost" onClick={onClose} aria-label="Fechar">
+            <X size={18} />
+          </button>
+        </div>
+
+        {error ? <div className="error-banner">{error}</div> : null}
+
+        <form onSubmit={handleSubmit}>
+          <div className="field-group">
+            <label className="field-label" htmlFor="world-name-input">
+              Como esse mundo se chama?
+            </label>
+            <input
+              id="world-name-input"
+              className="field-input"
+              type="text"
+              placeholder="Ex.: Valenora, O Reino Submerso, Ato III..."
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              autoFocus
+            />
+          </div>
+
+          <div className="field-group">
+            <label className="field-label" htmlFor="world-tagline-input">
+              Uma frase sobre ele
+              <span className="field-hint">(opcional)</span>
+            </label>
+            <textarea
+              id="world-tagline-input"
+              className="field-textarea"
+              rows={2}
+              placeholder="Ex.: Casas nobres disputam as últimas minas de sal após a longa seca."
+              value={tagline}
+              onChange={(event) => setTagline(event.target.value)}
+            />
+          </div>
+
+          <div className="field-group">
+            <span className="field-label">Para que você vai usar?</span>
+            <div className="kind-selector">
+              {(Object.keys(WORLD_KIND_LABELS) as WorldKind[]).map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  className={`kind-option ${kind === item ? "is-active" : ""}`}
+                  onClick={() => setKind(item)}
+                >
+                  {WORLD_KIND_LABELS[item]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field-group">
+            <span className="field-label">
+              Capa do cartão
+              <span className="field-hint">(opcional)</span>
+            </span>
+            <div className="cover-swatches">
+              {(Object.keys(COVER_PRESETS) as CoverPreset[]).map((presetKey) => (
+                <button
+                  key={presetKey}
+                  type="button"
+                  title={COVER_PRESETS[presetKey].label}
+                  className={`cover-swatch ${coverPreset === presetKey && !coverImage ? "is-active" : ""}`}
+                  style={{ background: COVER_PRESETS[presetKey].gradient }}
+                  onClick={() => {
+                    setCoverPreset(presetKey);
+                    setCoverImage(null);
+                  }}
+                />
+              ))}
+            </div>
+
+            <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 10 }}>
+              <label className="btn btn-secondary" style={{ fontSize: "0.84rem", padding: "8px 12px" }}>
+                <ImagePlus size={15} />
+                {coverImage ? "Trocar imagem de capa" : "Ou enviar imagem do computador"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  style={{ display: "none" }}
+                  onChange={handleFileChange}
+                />
+              </label>
+
+              {coverImage ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  style={{ fontSize: "0.84rem" }}
+                  onClick={() => setCoverImage(null)}
+                >
+                  Remover imagem
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="modal-actions">
+            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
+              Cancelar
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              {submitting ? "Criando..." : "Criar mundo"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
