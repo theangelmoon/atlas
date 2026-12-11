@@ -2,6 +2,11 @@ node_modules/
 dist/
 mundos/
 *.sqlite
+*.sqlite3
 *.sqlite-wal
 *.sqlite-shm
+*.db
+.env
+.env.*
+!.env.example
 .DS_Store
