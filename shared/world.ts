@@ -266,6 +266,8 @@ export interface WorldEntity {
   type: EntityType;
   name: string;
   summary: string;
+  imageAssetId: string | null;
+  imageUrl: string | null;
   data: Record<string, string>;
   createdAt: string;
   updatedAt: string;
@@ -275,6 +277,7 @@ export interface CreateEntityInput {
   type?: EntityType;
   name: string;
   summary?: string;
+  imageDataUrl?: string | null;
   data?: Record<string, string>;
 }
 
@@ -282,7 +285,157 @@ export interface UpdateEntityInput {
   type?: EntityType;
   name?: string;
   summary?: string;
+  imageDataUrl?: string | null;
   data?: Record<string, string>;
+}
+
+export type RelationKind =
+  | "aliada_de"
+  | "rival_de"
+  | "governa"
+  | "subordinada_a"
+  | "mora_em"
+  | "desconfia_de"
+  | "ligada_a";
+
+export const RELATION_KIND_INFO: Record<
+  RelationKind,
+  { label: string; color: string; category: "aliança" | "rivalidade" | "neutro" }
+> = {
+  aliada_de: { label: "É aliada de", color: "#2ea86f", category: "aliança" },
+  rival_de: { label: "É rival de", color: "#e05363", category: "rivalidade" },
+  governa: { label: "Governa", color: "#e5a93c", category: "aliança" },
+  subordinada_a: { label: "Responde a", color: "#22a2e0", category: "aliança" },
+  mora_em: { label: "Fica / Mora em", color: "#22a2e0", category: "neutro" },
+  desconfia_de: { label: "Desconfia de", color: "#e08a3c", category: "rivalidade" },
+  ligada_a: { label: "Ligada a", color: "#9b72e8", category: "neutro" },
+};
+
+export interface EntityRelation {
+  id: string;
+  fromEntityId: string;
+  toEntityId: string;
+  relationType: RelationKind | string;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateRelationInput {
+  fromEntityId: string;
+  toEntityId: string;
+  relationType: RelationKind | string;
+  notes?: string;
+}
+
+export interface DeletedEntitySnapshot {
+  entity: WorldEntity;
+  imageDataUrl: string | null;
+  relations: EntityRelation[];
+  markerIds: string[];
+}
+
+export interface EntityPromptField {
+  key: string;
+  label: string;
+  placeholder: string;
+}
+
+export const ENTITY_PROMPTS_BY_TYPE: Record<EntityType, EntityPromptField[]> = {
+  casa: [
+    {
+      key: "lema",
+      label: "Lema ou frase da casa",
+      placeholder: "Ex.: Nossa palavra não se quebra",
+    },
+    {
+      key: "quem_trairia",
+      label: "Quem essa casa trairia?",
+      placeholder: "Ex.: O próprio rei, se as minas secarem",
+    },
+    {
+      key: "objetivo",
+      label: "O que ela mais quer agora?",
+      placeholder: "Ex.: Controlar a estrada de sal ao norte",
+    },
+    {
+      key: "segredo",
+      label: "Que segredo ela esconde?",
+      placeholder: "Ex.: Os cofres estão vazios há dois invernos",
+    },
+  ],
+  local: [
+    {
+      key: "clima",
+      label: "Como é o clima e a atmosfera?",
+      placeholder: "Ex.: Neblina fria, cheiro de sal e madeira úmida",
+    },
+    {
+      key: "quem_manda",
+      label: "Quem manda aqui?",
+      placeholder: "Ex.: O conselho dos barqueiros",
+    },
+    {
+      key: "segredo",
+      label: "Que segredo existe aqui?",
+      placeholder: "Ex.: Há túneis antigos sob a estalagem",
+    },
+  ],
+  personagem: [
+    {
+      key: "aparencia",
+      label: "O que chama atenção à primeira vista?",
+      placeholder: "Ex.: Capa azul gasta e olhar atento",
+    },
+    {
+      key: "objetivo",
+      label: "O que essa pessoa quer?",
+      placeholder: "Ex.: Encontrar o irmão desaparecido",
+    },
+    {
+      key: "segredo",
+      label: "O que ela esconde?",
+      placeholder: "Ex.: Passa informações para uma casa rival",
+    },
+  ],
+  item: [
+    {
+      key: "aparencia",
+      label: "Como é esse objeto?",
+      placeholder: "Ex.: Anel de prata escurecida com selo partido",
+    },
+    {
+      key: "origem",
+      label: "De onde veio ou quem procura por ele?",
+      placeholder: "Ex.: Pertencia ao último guardião da torre",
+    },
+  ],
+  evento: [
+    {
+      key: "quando",
+      label: "Quando aconteceu?",
+      placeholder: "Ex.: Na noite da lua vermelha, há dez anos",
+    },
+    {
+      key: "consequencia",
+      label: "O que mudou depois disso?",
+      placeholder: "Ex.: As duas casas romperam a aliança",
+    },
+  ],
+};
+
+export function extractWikiMentions(text: string): string[] {
+  const matches = text.matchAll(/\[\[([^\[\]]+?)\]\]/g);
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const match of matches) {
+    const clean = match[1].trim();
+    if (clean && !seen.has(clean.toLowerCase())) {
+      seen.add(clean.toLowerCase());
+      names.push(clean);
+    }
+  }
+  return names;
 }
 
 export type PinType =

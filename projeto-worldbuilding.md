@@ -312,7 +312,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - [x] Etapa 1
 - [x] Etapa 2
 - [x] Etapa 3
-- [ ] Etapa 4
+- [x] Etapa 4
 - [ ] Etapa 5
 - [ ] Etapa 6
 - [ ] Etapa 7
@@ -343,6 +343,11 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
   - Imagens importadas (desenhos à mão, fotos ou imagens de IA) são salvas na tabela `assets` por UUID (sem depender de caminhos do computador) e servidas por `/api/worlds/:id/assets/:assetId`.
   - Tabelas `maps` e `map_markers` com UUID, `created_at` e `updated_at`; coordenadas `(x, y)` normalizadas (`0..1`) para o pino nunca sair do lugar com zoom ou tamanho de tela.
   - Cada marcador aponta para uma entidade compartilhada da tabela `entities` (criada na hora ou ligada a uma entidade já existente), com painel lateral de edição automática, arrasto do pino no mapa, opção de travar/destravar pinos, tamanho ajustável (`pin_scale`), seletor de cor com roda de cores e hexcode, renomeação direta do mapa no Atlas e remoção com confirmação + **Desfazer**.
+
+- **Etapa 4 (Entidades básicas e aba Casas e facções):**
+  - Diretório **Entidades deste mundo** integrado à aba **Visão geral** para listar, buscar, filtrar por tipo, criar, editar e apagar qualquer entidade do projeto (com confirmação e **Desfazer** que restaura UUID, imagem, relações e vínculos do mapa).
+  - Aba **Casas e facções** com modo **Cartas** (brasão/imagem em `assets` por UUID, lema, cor, perguntas curtas opcionais e relações) e modo **Teia de alianças e rivalidades** interativa em `Konva`.
+  - Ficha compartilhada (`EntityDetailDrawer`) que sincroniza automaticamente menções `[[Nome]]` para criar vínculos na tabela `relations` e permite navegar clicando nas entidades ligadas.
 
 ## 14. Fase 2: Atlas Web e mesas online
 

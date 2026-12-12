@@ -163,15 +163,64 @@ export async function createAtlasServer(repositoryOrDir?: WorldRepository | stri
 
   app.delete("/api/worlds/:id/entities/:entityId", async (req, res) => {
     try {
-      const ok = await repo.deleteEntity(req.params.id, req.params.entityId);
-      if (!ok) {
+      const snapshot = await repo.deleteEntity(req.params.id, req.params.entityId);
+      if (!snapshot) {
         res.status(404).json({ error: "Entidade não encontrada." });
+        return;
+      }
+      res.json({ deleted: true, snapshot });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao apagar entidade.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/entities/restore", async (req, res) => {
+    try {
+      const restored = await repo.restoreEntity(req.params.id, req.body);
+      res.status(201).json(restored);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao restaurar entidade.",
+      });
+    }
+  });
+
+  // Relations
+  app.get("/api/worlds/:id/relations", async (req, res) => {
+    try {
+      const relations = await repo.listRelations(req.params.id);
+      res.json({ relations });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao listar relações.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/relations", async (req, res) => {
+    try {
+      const created = await repo.createRelation(req.params.id, req.body ?? {});
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao criar relação.",
+      });
+    }
+  });
+
+  app.delete("/api/worlds/:id/relations/:relationId", async (req, res) => {
+    try {
+      const ok = await repo.deleteRelation(req.params.id, req.params.relationId);
+      if (!ok) {
+        res.status(404).json({ error: "Relação não encontrada." });
         return;
       }
       res.json({ deleted: true });
     } catch (err) {
       res.status(400).json({
-        error: err instanceof Error ? err.message : "Erro ao apagar entidade.",
+        error: err instanceof Error ? err.message : "Erro ao apagar relação.",
       });
     }
   });

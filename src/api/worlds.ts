@@ -3,7 +3,10 @@ import type {
   CreateEntityInput,
   CreateMapInput,
   CreateMarkerInput,
+  CreateRelationInput,
   CreateWorldInput,
+  DeletedEntitySnapshot,
+  EntityRelation,
   MapMarker,
   UpdateEntityInput,
   UpdateMapInput,
@@ -101,9 +104,46 @@ export function updateEntity(
   );
 }
 
-export function deleteEntity(worldId: string, entityId: string): Promise<{ deleted: boolean }> {
+export function deleteEntity(
+  worldId: string,
+  entityId: string
+): Promise<{ deleted: boolean; snapshot: DeletedEntitySnapshot }> {
   return request(
     `/api/worlds/${encodeURIComponent(worldId)}/entities/${encodeURIComponent(entityId)}`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
+export function restoreEntity(
+  worldId: string,
+  snapshot: DeletedEntitySnapshot
+): Promise<WorldEntity> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/entities/restore`, {
+    method: "POST",
+    body: JSON.stringify(snapshot),
+  });
+}
+
+// Relations
+export function listRelations(worldId: string): Promise<{ relations: EntityRelation[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/relations`);
+}
+
+export function createRelation(
+  worldId: string,
+  input: CreateRelationInput
+): Promise<EntityRelation> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/relations`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteRelation(worldId: string, relationId: string): Promise<{ deleted: boolean }> {
+  return request(
+    `/api/worlds/${encodeURIComponent(worldId)}/relations/${encodeURIComponent(relationId)}`,
     {
       method: "DELETE",
     }

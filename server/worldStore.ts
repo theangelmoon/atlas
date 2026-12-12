@@ -5,11 +5,15 @@ import { DatabaseSync } from "node:sqlite";
 import type { BinaryAsset, StorageLocationInfo, WorldRepository } from "../shared/repository.js";
 import {
   DEFAULT_TABS_BY_KIND,
+  extractWikiMentions,
   type CoverPreset,
   type CreateEntityInput,
   type CreateMapInput,
   type CreateMarkerInput,
+  type CreateRelationInput,
   type CreateWorldInput,
+  type DeletedEntitySnapshot,
+  type EntityRelation,
   type EntityType,
   type MapMarker,
   type PinType,
@@ -50,7 +54,18 @@ interface EntityRow {
   type: string;
   name: string;
   summary: string;
+  image_asset_id: string | null;
   data_json: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface RelationRow {
+  id: string;
+  from_entity_id: string;
+  to_entity_id: string;
+  relation_type: string;
+  notes: string;
   created_at: string;
   updated_at: string;
 }
@@ -190,6 +205,7 @@ function initAndMigrateSchema(db: DatabaseSync): void {
       type TEXT NOT NULL,
       name TEXT NOT NULL,
       summary TEXT NOT NULL DEFAULT '',
+      image_asset_id TEXT,
       data_json TEXT NOT NULL DEFAULT '{}',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
@@ -244,6 +260,10 @@ function initAndMigrateSchema(db: DatabaseSync): void {
 
   if (!hasColumn(db, "world_meta", "cover_asset_id")) {
     db.exec(`ALTER TABLE world_meta ADD COLUMN cover_asset_id TEXT;`);
+  }
+
+  if (!hasColumn(db, "entities", "image_asset_id")) {
+    db.exec(`ALTER TABLE entities ADD COLUMN image_asset_id TEXT;`);
   }
 
   if (!hasColumn(db, "relations", "updated_at")) {
@@ -304,7 +324,7 @@ function withWorldDb<T>(filePath: string, fn: (db: DatabaseSync) => T): T {
   }
 }
 
-function mapEntityRow(row: EntityRow): WorldEntity {
+function mapEntityRow(worldId: string, row: EntityRow): WorldEntity {
   let data: Record<string, string> = {};
   try {
     const parsed = JSON.parse(row.data_json);
@@ -315,26 +335,92 @@ function mapEntityRow(row: EntityRow): WorldEntity {
     data = {};
   }
 
+  const imageAssetId = row.image_asset_id ?? null;
   return {
     id: row.id,
     type: normalizeEntityType(row.type),
     name: row.name,
     summary: row.summary ?? "",
+    imageAssetId,
+    imageUrl: imageAssetId
+      ? `/api/worlds/${encodeURIComponent(worldId)}/assets/${encodeURIComponent(imageAssetId)}`
+      : null,
     data,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
-function readEntityById(db: DatabaseSync, entityId: string): WorldEntity | null {
+function readEntityById(db: DatabaseSync, worldId: string, entityId: string): WorldEntity | null {
   const row = db
-    .prepare(`SELECT id, type, name, summary, data_json, created_at, updated_at FROM entities WHERE id = ?`)
+    .prepare(
+      `SELECT id, type, name, summary, image_asset_id, data_json, created_at, updated_at
+       FROM entities WHERE id = ?`
+    )
     .get(entityId) as EntityRow | undefined;
-  return row ? mapEntityRow(row) : null;
+  return row ? mapEntityRow(worldId, row) : null;
 }
 
-function mapMarkerRow(db: DatabaseSync, row: MarkerRow): MapMarker {
-  const entity = row.entity_id ? readEntityById(db, row.entity_id) : null;
+function mapRelationRow(row: RelationRow): EntityRelation {
+  return {
+    id: row.id,
+    fromEntityId: row.from_entity_id,
+    toEntityId: row.to_entity_id,
+    relationType: row.relation_type,
+    notes: row.notes ?? "",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at || row.created_at,
+  };
+}
+
+function syncMentionRelations(
+  db: DatabaseSync,
+  fromEntityId: string,
+  summary: string,
+  data: Record<string, string>
+): void {
+  const allText = [summary, ...Object.values(data)].join("\n");
+  const mentionNames = extractWikiMentions(allText);
+  if (mentionNames.length === 0) {
+    return;
+  }
+
+  const allEntities = db.prepare(`SELECT id, name FROM entities`).all() as Array<{
+    id: string;
+    name: string;
+  }>;
+
+  const byLowerName = new Map<string, string>();
+  for (const ent of allEntities) {
+    byLowerName.set(ent.name.trim().toLowerCase(), ent.id);
+  }
+
+  const now = new Date().toISOString();
+  for (const name of mentionNames) {
+    const targetId = byLowerName.get(name.trim().toLowerCase());
+    if (!targetId || targetId === fromEntityId) {
+      continue;
+    }
+
+    const existing = db
+      .prepare(
+        `SELECT id FROM relations
+         WHERE (from_entity_id = ? AND to_entity_id = ?)
+            OR (from_entity_id = ? AND to_entity_id = ?)`
+      )
+      .get(fromEntityId, targetId, targetId, fromEntityId);
+
+    if (!existing) {
+      db.prepare(
+        `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, notes, created_at, updated_at)
+         VALUES (?, ?, ?, 'ligada_a', ?, ?, ?)`
+      ).run(crypto.randomUUID(), fromEntityId, targetId, `Menção [[${name}]]`, now, now);
+    }
+  }
+}
+
+function mapMarkerRow(db: DatabaseSync, worldId: string, row: MarkerRow): MapMarker {
+  const entity = row.entity_id ? readEntityById(db, worldId, row.entity_id) : null;
   return {
     id: row.id,
     mapId: row.map_id,
@@ -368,7 +454,7 @@ function readWorldMapRow(db: DatabaseSync, worldId: string, row: MapRow): WorldM
     imageUrl: `/api/worlds/${encodeURIComponent(worldId)}/assets/${encodeURIComponent(row.image_asset_id)}`,
     width: Number(row.width),
     height: Number(row.height),
-    markers: markerRows.map((m) => mapMarkerRow(db, m)),
+    markers: markerRows.map((m) => mapMarkerRow(db, worldId, m)),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -454,7 +540,7 @@ function saveImageAsset(
   return assetId;
 }
 
-function insertEntityInDb(db: DatabaseSync, input: CreateEntityInput): WorldEntity {
+function insertEntityInDb(db: DatabaseSync, worldId: string, input: CreateEntityInput): WorldEntity {
   const trimmedName = input.name.trim();
   if (!trimmedName) {
     throw new Error("O nome da entidade não pode ficar vazio.");
@@ -463,16 +549,19 @@ function insertEntityInDb(db: DatabaseSync, input: CreateEntityInput): WorldEnti
   const id = crypto.randomUUID();
   const type = normalizeEntityType(input.type);
   const summary = (input.summary ?? "").trim();
-  const dataJson = JSON.stringify(input.data ?? {});
+  const data = input.data ?? {};
+  const dataJson = JSON.stringify(data);
+  const imageAssetId = saveImageAsset(db, input.imageDataUrl, null);
   const now = new Date().toISOString();
 
   db.prepare(
-    `INSERT INTO entities (id, type, name, summary, data_json, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, type, trimmedName, summary, dataJson, now, now);
+    `INSERT INTO entities (id, type, name, summary, image_asset_id, data_json, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, type, trimmedName, summary, imageAssetId, dataJson, now, now);
 
+  syncMentionRelations(db, id, summary, data);
   db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
-  return readEntityById(db, id)!;
+  return readEntityById(db, worldId, id)!;
 }
 
 export class SqliteWorldRepository implements WorldRepository {
@@ -685,12 +774,12 @@ export class SqliteWorldRepository implements WorldRepository {
     return withWorldDb(filePath, (db) => {
       const rows = db
         .prepare(
-          `SELECT id, type, name, summary, data_json, created_at, updated_at
+          `SELECT id, type, name, summary, image_asset_id, data_json, created_at, updated_at
            FROM entities
            ORDER BY name COLLATE NOCASE ASC`
         )
         .all() as unknown as EntityRow[];
-      return rows.map(mapEntityRow);
+      return rows.map((row) => mapEntityRow(worldId, row));
     });
   }
 
@@ -700,7 +789,7 @@ export class SqliteWorldRepository implements WorldRepository {
       throw new Error("Projeto não encontrado.");
     }
 
-    return withWorldDb(filePath, (db) => insertEntityInDb(db, input));
+    return withWorldDb(filePath, (db) => insertEntityInDb(db, worldId, input));
   }
 
   async updateEntity(
@@ -715,7 +804,7 @@ export class SqliteWorldRepository implements WorldRepository {
     const safeEntityId = assertValidUuid(entityId, "entidade");
 
     return withWorldDb(filePath, (db) => {
-      const current = readEntityById(db, safeEntityId);
+      const current = readEntityById(db, worldId, safeEntityId);
       if (!current) {
         return null;
       }
@@ -728,28 +817,210 @@ export class SqliteWorldRepository implements WorldRepository {
       const nextType = input.type !== undefined ? normalizeEntityType(input.type) : current.type;
       const nextSummary = input.summary !== undefined ? input.summary : current.summary;
       const nextData = input.data !== undefined ? { ...current.data, ...input.data } : current.data;
+      const nextImageAssetId = saveImageAsset(db, input.imageDataUrl, current.imageAssetId);
       const now = new Date().toISOString();
 
       db.prepare(
         `UPDATE entities
-         SET type = ?, name = ?, summary = ?, data_json = ?, updated_at = ?
+         SET type = ?, name = ?, summary = ?, image_asset_id = ?, data_json = ?, updated_at = ?
          WHERE id = ?`
-      ).run(nextType, nextName, nextSummary, JSON.stringify(nextData), now, safeEntityId);
+      ).run(nextType, nextName, nextSummary, nextImageAssetId, JSON.stringify(nextData), now, safeEntityId);
 
+      syncMentionRelations(db, safeEntityId, nextSummary, nextData);
       db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
-      return readEntityById(db, safeEntityId);
+      return readEntityById(db, worldId, safeEntityId);
     });
   }
 
-  async deleteEntity(worldId: string, entityId: string): Promise<boolean> {
+  async deleteEntity(worldId: string, entityId: string): Promise<DeletedEntitySnapshot | null> {
     const filePath = this.requireWorldFile(worldId);
     if (!filePath) {
-      return false;
+      return null;
     }
     const safeEntityId = assertValidUuid(entityId, "entidade");
 
     return withWorldDb(filePath, (db) => {
-      const info = db.prepare(`DELETE FROM entities WHERE id = ?`).run(safeEntityId);
+      const entity = readEntityById(db, worldId, safeEntityId);
+      if (!entity) {
+        return null;
+      }
+
+      let imageDataUrl: string | null = null;
+      if (entity.imageAssetId) {
+        const assetRow = db
+          .prepare(`SELECT mime_type, data_base64 FROM assets WHERE id = ?`)
+          .get(entity.imageAssetId) as AssetRow | undefined;
+        if (assetRow) {
+          imageDataUrl = `data:${assetRow.mime_type};base64,${assetRow.data_base64}`;
+        }
+      }
+
+      const relationRows = db
+        .prepare(
+          `SELECT id, from_entity_id, to_entity_id, relation_type, notes, created_at, updated_at
+           FROM relations
+           WHERE from_entity_id = ? OR to_entity_id = ?`
+        )
+        .all(safeEntityId, safeEntityId) as unknown as RelationRow[];
+
+      const markerRows = db
+        .prepare(`SELECT id FROM map_markers WHERE entity_id = ?`)
+        .all(safeEntityId) as Array<{ id: string }>;
+
+      db.prepare(`DELETE FROM entities WHERE id = ?`).run(safeEntityId);
+      if (entity.imageAssetId) {
+        db.prepare(`DELETE FROM assets WHERE id = ?`).run(entity.imageAssetId);
+      }
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(new Date().toISOString());
+
+      return {
+        entity,
+        imageDataUrl,
+        relations: relationRows.map(mapRelationRow),
+        markerIds: markerRows.map((m) => m.id),
+      };
+    });
+  }
+
+  async restoreEntity(worldId: string, snapshot: DeletedEntitySnapshot): Promise<WorldEntity> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const { entity, imageDataUrl, relations, markerIds } = snapshot;
+    const safeId = assertValidUuid(entity.id, "entidade");
+
+    return withWorldDb(filePath, (db) => {
+      const existing = readEntityById(db, worldId, safeId);
+      if (existing) {
+        return existing;
+      }
+
+      const restoredAssetId = saveImageAsset(db, imageDataUrl, null);
+      const now = new Date().toISOString();
+
+      db.prepare(
+        `INSERT INTO entities (id, type, name, summary, image_asset_id, data_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        safeId,
+        normalizeEntityType(entity.type),
+        entity.name,
+        entity.summary ?? "",
+        restoredAssetId,
+        JSON.stringify(entity.data ?? {}),
+        entity.createdAt || now,
+        now
+      );
+
+      for (const rel of relations) {
+        const otherId = rel.fromEntityId === safeId ? rel.toEntityId : rel.fromEntityId;
+        const otherExists = db.prepare(`SELECT id FROM entities WHERE id = ?`).get(otherId);
+        if (otherExists) {
+          db.prepare(
+            `INSERT OR IGNORE INTO relations (id, from_entity_id, to_entity_id, relation_type, notes, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
+          ).run(
+            assertValidUuid(rel.id, "relação"),
+            rel.fromEntityId,
+            rel.toEntityId,
+            rel.relationType,
+            rel.notes ?? "",
+            rel.createdAt || now,
+            rel.updatedAt || now
+          );
+        }
+      }
+
+      for (const markerId of markerIds) {
+        db.prepare(`UPDATE map_markers SET entity_id = ? WHERE id = ?`).run(safeId, markerId);
+      }
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      return readEntityById(db, worldId, safeId)!;
+    });
+  }
+
+  async listRelations(worldId: string): Promise<EntityRelation[]> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const rows = db
+        .prepare(
+          `SELECT id, from_entity_id, to_entity_id, relation_type, notes, created_at, updated_at
+           FROM relations
+           ORDER BY created_at ASC`
+        )
+        .all() as unknown as RelationRow[];
+      return rows.map(mapRelationRow);
+    });
+  }
+
+  async createRelation(worldId: string, input: CreateRelationInput): Promise<EntityRelation> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const fromId = assertValidUuid(input.fromEntityId, "entidade de origem");
+    const toId = assertValidUuid(input.toEntityId, "entidade de destino");
+    if (fromId === toId) {
+      throw new Error("Escolha duas entidades diferentes para criar uma relação.");
+    }
+
+    const relationType = (input.relationType ?? "ligada_a").trim() || "ligada_a";
+    const notes = (input.notes ?? "").trim();
+
+    return withWorldDb(filePath, (db) => {
+      const fromExists = readEntityById(db, worldId, fromId);
+      const toExists = readEntityById(db, worldId, toId);
+      if (!fromExists || !toExists) {
+        throw new Error("Uma das entidades escolhidas não existe neste projeto.");
+      }
+
+      const duplicate = db
+        .prepare(
+          `SELECT id, from_entity_id, to_entity_id, relation_type, notes, created_at, updated_at
+           FROM relations
+           WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ?`
+        )
+        .get(fromId, toId, relationType) as RelationRow | undefined;
+
+      if (duplicate) {
+        return mapRelationRow(duplicate);
+      }
+
+      const id = crypto.randomUUID();
+      const now = new Date().toISOString();
+      db.prepare(
+        `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, notes, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(id, fromId, toId, relationType, notes, now, now);
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      const created = db
+        .prepare(
+          `SELECT id, from_entity_id, to_entity_id, relation_type, notes, created_at, updated_at
+           FROM relations WHERE id = ?`
+        )
+        .get(id) as unknown as RelationRow;
+      return mapRelationRow(created);
+    });
+  }
+
+  async deleteRelation(worldId: string, relationId: string): Promise<boolean> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      return false;
+    }
+    const safeRelId = assertValidUuid(relationId, "relação");
+
+    return withWorldDb(filePath, (db) => {
+      const info = db.prepare(`DELETE FROM relations WHERE id = ?`).run(safeRelId);
       if (Number(info.changes) > 0) {
         db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(new Date().toISOString());
         return true;
@@ -905,13 +1176,13 @@ export class SqliteWorldRepository implements WorldRepository {
       let entityId: string | null = null;
       if (input.entityId) {
         const safeEntityId = assertValidUuid(input.entityId, "entidade");
-        const existing = readEntityById(db, safeEntityId);
+        const existing = readEntityById(db, worldId, safeEntityId);
         if (!existing) {
           throw new Error("A entidade escolhida não existe neste projeto.");
         }
         entityId = existing.id;
       } else if (input.newEntity) {
-        const createdEntity = insertEntityInDb(db, input.newEntity);
+        const createdEntity = insertEntityInDb(db, worldId, input.newEntity);
         entityId = createdEntity.id;
       }
 
@@ -931,7 +1202,7 @@ export class SqliteWorldRepository implements WorldRepository {
            FROM map_markers WHERE id = ?`
         )
         .get(markerId) as unknown as MarkerRow;
-      return mapMarkerRow(db, row);
+      return mapMarkerRow(db, worldId, row);
     });
   }
 
@@ -974,7 +1245,7 @@ export class SqliteWorldRepository implements WorldRepository {
           nextEntityId = null;
         } else {
           const safeEntityId = assertValidUuid(input.entityId, "entidade");
-          const existing = readEntityById(db, safeEntityId);
+          const existing = readEntityById(db, worldId, safeEntityId);
           if (!existing) {
             throw new Error("A entidade escolhida não existe neste projeto.");
           }
@@ -996,7 +1267,7 @@ export class SqliteWorldRepository implements WorldRepository {
            FROM map_markers WHERE id = ?`
         )
         .get(safeMarkerId) as unknown as MarkerRow;
-      return mapMarkerRow(db, updated);
+      return mapMarkerRow(db, worldId, updated);
     });
   }
 

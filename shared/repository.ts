@@ -2,7 +2,10 @@ import type {
   CreateEntityInput,
   CreateMapInput,
   CreateMarkerInput,
+  CreateRelationInput,
   CreateWorldInput,
+  DeletedEntitySnapshot,
+  EntityRelation,
   MapMarker,
   UpdateEntityInput,
   UpdateMapInput,
@@ -33,11 +36,16 @@ export interface WorldRepository {
   restoreWorld(id: string): Promise<WorldSummary | null>;
   getStorageInfo(): Promise<StorageLocationInfo>;
 
-  // Shared entities
+  // Shared entities & relations
   listEntities(worldId: string): Promise<WorldEntity[]>;
   createEntity(worldId: string, input: CreateEntityInput): Promise<WorldEntity>;
   updateEntity(worldId: string, entityId: string, input: UpdateEntityInput): Promise<WorldEntity | null>;
-  deleteEntity(worldId: string, entityId: string): Promise<boolean>;
+  deleteEntity(worldId: string, entityId: string): Promise<DeletedEntitySnapshot | null>;
+  restoreEntity(worldId: string, snapshot: DeletedEntitySnapshot): Promise<WorldEntity>;
+
+  listRelations(worldId: string): Promise<EntityRelation[]>;
+  createRelation(worldId: string, input: CreateRelationInput): Promise<EntityRelation>;
+  deleteRelation(worldId: string, relationId: string): Promise<boolean>;
 
   // Maps & markers
   listMaps(worldId: string): Promise<WorldMap[]>;

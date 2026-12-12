@@ -13,6 +13,8 @@ import {
 import { AtlasLogo } from "./AtlasLogo";
 import { compressCoverImage } from "./CreateWorldModal";
 import { DiceRollerPanel } from "./DiceRollerPanel";
+import { EntitiesDirectory } from "./EntitiesDirectory";
+import { FactionsTab } from "./FactionsTab";
 import { MapTab } from "./MapTab";
 import { ThemeSlider } from "./ThemeSlider";
 import type { ThemeStep } from "../theme";
@@ -356,10 +358,10 @@ export function WorldWorkspace({
                 </div>
 
                 <div className="stage-callout">
-                  <strong className="accent-link-text">Etapa 3 concluída:</strong> agora você pode
-                  importar mapas, navegar com zoom/arrasto e criar marcadores ligados às entidades
-                  compartilhadas do projeto. Na <strong>Etapa 4</strong>, chegam as{" "}
-                  <strong>Casas e facções</strong>!
+                  <strong className="accent-link-text">Etapa 4 concluída:</strong> agora você pode
+                  ver e editar todas as entidades do mundo abaixo e explorar as cartas e a teia de
+                  alianças na aba <strong>Casas e facções</strong>. Na <strong>Etapa 5</strong>, chegam
+                  as <strong>Fichas de personagem</strong>!
                 </div>
               </section>
             </div>
@@ -401,9 +403,13 @@ export function WorldWorkspace({
                 })}
               </div>
             </section>
+
+            <EntitiesDirectory worldId={world.id} onEntitiesCountChange={setEntityCount} />
           </>
         ) : activeTab === "mapa" || activeTab === "locais_mapa" ? (
           <MapTab worldId={world.id} onEntitiesCountChange={setEntityCount} />
+        ) : activeTab === "casas" ? (
+          <FactionsTab worldId={world.id} onEntitiesCountChange={setEntityCount} />
         ) : activeTab === "dados" ? (
           <section className="panel-card">
             <div style={{ marginBottom: 18 }}>
