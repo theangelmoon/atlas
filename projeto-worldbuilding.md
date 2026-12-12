@@ -344,9 +344,9 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
   - Tabelas `maps` e `map_markers` com UUID, `created_at` e `updated_at`; coordenadas `(x, y)` normalizadas (`0..1`) para o pino nunca sair do lugar com zoom ou tamanho de tela.
   - Cada marcador aponta para uma entidade compartilhada da tabela `entities` (criada na hora ou ligada a uma entidade já existente), com painel lateral de edição automática, arrasto do pino no mapa, opção de travar/destravar pinos, tamanho ajustável (`pin_scale`), seletor de cor com roda de cores e hexcode, renomeação direta do mapa no Atlas e remoção com confirmação + **Desfazer**.
 
-- **Etapa 4 (Entidades básicas e aba Casas e facções):**
+- **Etapa 4 (Entidades básicas, aba Casas e facções e aba Personagens):**
   - Diretório **Entidades deste mundo** integrado à aba **Visão geral** para listar, buscar, filtrar por tipo, criar, editar e apagar qualquer entidade do projeto (com confirmação e **Desfazer** que restaura UUID, imagem, relações e vínculos do mapa).
-  - Aba **Casas e facções** com modo **Cartas** (brasão circular com recorte, tamanho ajustável, snap no centro e transparência PNG sobre a cor da casa, lema, perguntas curtas opcionais e relações) e modo **Teia de alianças e rivalidades** interativa em `Konva`.
+  - Abas **Casas e facções** e **Personagens** construídas com o componente compartilhado `EntityCollectionTab` em modo **Cartas** (retrato/brasão circular com recorte, tamanho ajustável, snap no centro e transparência PNG sobre a cor escolhida, lema/objetivo, perguntas curtas opcionais e relações) e modo **Teia de relações / alianças e rivalidades** interativa em `Konva`.
   - Recomendações de resolução exibidas nos envios de imagem (capa: `900×450 px`, mapa: `1600×900` a `2400×1600 px`, brasão/retrato: `512×512 px`).
   - Ficha compartilhada (`EntityDetailDrawer`) que sincroniza automaticamente menções `[[Nome]]` para criar vínculos na tabela `relations` e permite navegar clicando nas entidades ligadas.
 

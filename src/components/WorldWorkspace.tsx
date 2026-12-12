@@ -14,7 +14,7 @@ import { AtlasLogo } from "./AtlasLogo";
 import { compressCoverImage } from "./CreateWorldModal";
 import { DiceRollerPanel } from "./DiceRollerPanel";
 import { EntitiesDirectory } from "./EntitiesDirectory";
-import { FactionsTab } from "./FactionsTab";
+import { EntityCollectionTab } from "./EntityCollectionTab";
 import { MapTab } from "./MapTab";
 import { ThemeSlider } from "./ThemeSlider";
 import type { ThemeStep } from "../theme";
@@ -362,9 +362,9 @@ export function WorldWorkspace({
 
                 <div className="stage-callout">
                   <strong className="accent-link-text">Etapa 4 concluída:</strong> agora você pode
-                  ver e editar todas as entidades do mundo abaixo e explorar as cartas e a teia de
-                  alianças na aba <strong>Casas e facções</strong>. Na <strong>Etapa 5</strong>, chegam
-                  as <strong>Fichas de personagem</strong>!
+                  ver e editar todas as entidades abaixo e explorar as cartas e teias nas abas{" "}
+                  <strong>Casas e facções</strong> e <strong>Personagens</strong>. Na{" "}
+                  <strong>Etapa 5</strong>, chegam as <strong>Fichas de personagem</strong>!
                 </div>
               </section>
             </div>
@@ -412,7 +412,17 @@ export function WorldWorkspace({
         ) : activeTab === "mapa" || activeTab === "locais_mapa" ? (
           <MapTab worldId={world.id} onEntitiesCountChange={setEntityCount} />
         ) : activeTab === "casas" ? (
-          <FactionsTab worldId={world.id} onEntitiesCountChange={setEntityCount} />
+          <EntityCollectionTab
+            worldId={world.id}
+            entityType="casa"
+            onEntitiesCountChange={setEntityCount}
+          />
+        ) : activeTab === "personagens" ? (
+          <EntityCollectionTab
+            worldId={world.id}
+            entityType="personagem"
+            onEntitiesCountChange={setEntityCount}
+          />
         ) : activeTab === "dados" ? (
           <section className="panel-card">
             <div style={{ marginBottom: 18 }}>
