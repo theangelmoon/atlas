@@ -11,9 +11,11 @@ import {
 import { AtlasLogo } from "./components/AtlasLogo";
 import { CreateWorldModal } from "./components/CreateWorldModal";
 import { DeleteWorldModal } from "./components/DeleteWorldModal";
+import { FloatingDiceRoller } from "./components/FloatingDiceRoller";
 import { ThemeSlider } from "./components/ThemeSlider";
 import { WorldCard } from "./components/WorldCard";
 import { WorldWorkspace } from "./components/WorldWorkspace";
+import { DiceProvider } from "./context/DiceContext";
 import { applyThemeLevel, loadSavedThemeLevel, saveThemeLevel, type ThemeStep } from "./theme";
 import type { CreateWorldInput, UpdateWorldInput, WorldSummary } from "./types";
 
@@ -33,6 +35,7 @@ export function App() {
   const [worldToDelete, setWorldToDelete] = useState<WorldSummary | null>(null);
   const [undoDelete, setUndoDelete] = useState<{ id: string; name: string } | null>(null);
   const [themeLevel, setThemeLevel] = useState<ThemeStep>(() => loadSavedThemeLevel());
+  const [activeWorldTab, setActiveWorldTab] = useState<string>("visao_geral");
 
   useEffect(() => {
     applyThemeLevel(themeLevel);
@@ -161,113 +164,116 @@ export function App() {
     }
   }
 
-  if (activeWorld) {
-    return (
-      <WorldWorkspace
-        world={activeWorld}
-        themeLevel={themeLevel}
-        onThemeChange={setThemeLevel}
-        onBack={closeWorld}
-        onUpdate={handleUpdateWorld}
-      />
-    );
-  }
-
   return (
-    <div className="atlas-container">
-      <header className="atlas-topbar">
-        <div className="atlas-brand">
-          <AtlasLogo size={48} />
-          <div>
-            <h1>Atlas</h1>
-            <p>Seus mundos, campanhas, peças e livros salvos no computador.</p>
-          </div>
-        </div>
-
-        <div className="atlas-topbar-actions">
-          <ThemeSlider value={themeLevel} onChange={setThemeLevel} />
-          <button type="button" className="btn btn-primary" onClick={() => setIsCreateOpen(true)}>
-            <Plus size={18} /> Novo projeto
-          </button>
-        </div>
-      </header>
-
-      {error ? <div className="error-banner">{error}</div> : null}
-
-      {loading ? (
-        <div className="empty-state">
-          <p style={{ margin: 0 }}>Abrindo seus projetos...</p>
-        </div>
-      ) : worlds.length === 0 ? (
-        <section className="empty-state">
-          <div style={{ margin: "0 auto 18px", width: "fit-content" }}>
-            <AtlasLogo size={64} />
-          </div>
-          <h2>Nenhum projeto criado ainda</h2>
-          <p>
-            Crie seu primeiro universo em poucos segundos. Escolha se é uma campanha de RPG, uma peça de
-            teatro ou um livro — cada projeto vira um arquivo SQLite próprio no seu computador.
-          </p>
-          <button type="button" className="btn btn-primary" onClick={() => setIsCreateOpen(true)}>
-            <Plus size={18} /> Criar meu primeiro projeto
-          </button>
-        </section>
+    <DiceProvider>
+      {activeWorld ? (
+        <WorldWorkspace
+          world={activeWorld}
+          themeLevel={themeLevel}
+          onThemeChange={setThemeLevel}
+          onBack={closeWorld}
+          onUpdate={handleUpdateWorld}
+          onActiveTabChange={setActiveWorldTab}
+        />
       ) : (
-        <section className="worlds-grid" aria-label="Lista de projetos">
-          {worlds.map((world) => (
-            <WorldCard
-              key={world.id}
-              world={world}
-              onOpen={(id) => void openWorld(id)}
-              onRequestDelete={setWorldToDelete}
+        <div className="atlas-container">
+          <header className="atlas-topbar">
+            <div className="atlas-brand">
+              <AtlasLogo size={48} />
+              <div>
+                <h1>Atlas</h1>
+                <p>Seus mundos, campanhas, peças e livros salvos no computador.</p>
+              </div>
+            </div>
+
+            <div className="atlas-topbar-actions">
+              <ThemeSlider value={themeLevel} onChange={setThemeLevel} />
+              <button type="button" className="btn btn-primary" onClick={() => setIsCreateOpen(true)}>
+                <Plus size={18} /> Novo projeto
+              </button>
+            </div>
+          </header>
+
+          {error ? <div className="error-banner">{error}</div> : null}
+
+          {loading ? (
+            <div className="empty-state">
+              <p style={{ margin: 0 }}>Abrindo seus projetos...</p>
+            </div>
+          ) : worlds.length === 0 ? (
+            <section className="empty-state">
+              <div style={{ margin: "0 auto 18px", width: "fit-content" }}>
+                <AtlasLogo size={64} />
+              </div>
+              <h2>Nenhum projeto criado ainda</h2>
+              <p>
+                Crie seu primeiro universo em poucos segundos. Escolha se é uma campanha de RPG, uma peça de
+                teatro ou um livro — cada projeto vira um arquivo SQLite próprio no seu computador.
+              </p>
+              <button type="button" className="btn btn-primary" onClick={() => setIsCreateOpen(true)}>
+                <Plus size={18} /> Criar meu primeiro projeto
+              </button>
+            </section>
+          ) : (
+            <section className="worlds-grid" aria-label="Lista de projetos">
+              {worlds.map((world) => (
+                <WorldCard
+                  key={world.id}
+                  world={world}
+                  onOpen={(id) => void openWorld(id)}
+                  onRequestDelete={setWorldToDelete}
+                />
+              ))}
+            </section>
+          )}
+
+          {storageFolder ? (
+            <div className="storage-banner">
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <FolderOpen size={16} className="accent-icon" />
+                <span>Seus projetos são salvos automaticamente em SQLite na pasta:</span>
+              </div>
+              <code>{storageFolder}</code>
+            </div>
+          ) : null}
+
+          {isCreateOpen ? (
+            <CreateWorldModal
+              onClose={() => setIsCreateOpen(false)}
+              onCreate={handleCreateWorld}
             />
-          ))}
-        </section>
+          ) : null}
+
+          {worldToDelete ? (
+            <DeleteWorldModal
+              world={worldToDelete}
+              onClose={() => setWorldToDelete(null)}
+              onConfirm={handleConfirmDelete}
+            />
+          ) : null}
+
+          {undoDelete ? (
+            <div className="toast-bar" role="status">
+              <span>
+                Projeto <strong>{undoDelete.name}</strong> movido para a lixeira.
+              </span>
+              <button type="button" className="btn btn-secondary" onClick={handleUndoDelete}>
+                <RotateCcw size={15} /> Desfazer
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setUndoDelete(null)}
+                aria-label="Fechar aviso"
+              >
+                Fechar
+              </button>
+            </div>
+          ) : null}
+        </div>
       )}
 
-      {storageFolder ? (
-        <div className="storage-banner">
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <FolderOpen size={16} className="accent-icon" />
-            <span>Seus projetos são salvos automaticamente em SQLite na pasta:</span>
-          </div>
-          <code>{storageFolder}</code>
-        </div>
-      ) : null}
-
-      {isCreateOpen ? (
-        <CreateWorldModal
-          onClose={() => setIsCreateOpen(false)}
-          onCreate={handleCreateWorld}
-        />
-      ) : null}
-
-      {worldToDelete ? (
-        <DeleteWorldModal
-          world={worldToDelete}
-          onClose={() => setWorldToDelete(null)}
-          onConfirm={handleConfirmDelete}
-        />
-      ) : null}
-
-      {undoDelete ? (
-        <div className="toast-bar" role="status">
-          <span>
-            Projeto <strong>{undoDelete.name}</strong> movido para a lixeira.
-          </span>
-          <button type="button" className="btn btn-secondary" onClick={handleUndoDelete}>
-            <RotateCcw size={15} /> Desfazer
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => setUndoDelete(null)}
-            aria-label="Fechar aviso"
-          >
-            Fechar
-          </button>
-        </div>
-      ) : null}
-    </div>
+      <FloatingDiceRoller hidden={Boolean(activeWorld && activeWorldTab === "dados")} />
+    </DiceProvider>
   );
 }

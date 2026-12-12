@@ -310,7 +310,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 *(a IA de código atualiza esta seção ao fim de cada etapa)*
 
 - [x] Etapa 1
-- [ ] Etapa 2
+- [x] Etapa 2
 - [ ] Etapa 3
 - [ ] Etapa 4
 - [ ] Etapa 5
@@ -325,14 +325,18 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 
 ### Decisões tomadas
 
-- **Ponto de parada (11 de dezembro de 2026):** estamos no fechamento da Etapa 1 e prontos para começar a Etapa 2. Está pronto: estrutura TypeScript + React + Vite + Express, criação e abertura de projetos, arquivos SQLite próprios com UUID e datas, três tipos de projeto, abas configuráveis, identidade visual da Atlas, salvamento automático, exclusão com desfazer e migração básica de projetos antigos. Está pendente apenas fechar de forma definitiva a implementação do tema; atualmente há alterações locais que mudaram o slider contínuo para três posições, enquanto o documento e o último commit registram o seletor contínuo. Falta confirmar a escolha do tema, ajustar o texto e a implementação para uma versão única, validar a compilação e o uso no app e então fazer o commit e fechar a Etapa 1. Depois disso, a próxima etapa é o Rolador de dados da Etapa 2.
-
 - **Etapa 1 (Estrutura, projetos por tipo, SQLite, identidade visual e preparação 14.1):**
   - Projeto em TypeScript + React + Vite com servidor local Express e SQLite nativo (`node:sqlite`), além do atalho `abrir-atlas.bat`.
   - **Camada compartilhada e isolamento de dados (14.1):** os tipos e regras dos projetos ficam em `shared/`, separados da interface (`src/`) e do banco (`server/`). O acesso ao banco segue o contrato `WorldRepository` (`shared/repository.ts`), implementado hoje pelo SQLite local (`SqliteWorldRepository`).
   - **UUIDs e datas em todo registro (14.1):** cada projeto, entidade, relação e mídia (`assets`) recebe um UUID v4 gerado com `crypto.randomUUID()` e guarda `created_at` e `updated_at`. Projetos criados antes desta atualização são convertidos automaticamente para UUID ao abrir, sem perda de dados.
   - **Três tipos de projeto:** Campanha de RPG, Peça de teatro e Livro, cada um com suas abas padrão configuráveis.
   - **Identidade visual e tema:** cor principal azul `#22a2e0`, secundária `#e5e7ea`, logotipo minimalista em rosa dos ventos (`public/atlas-logo.svg`, `public/atlas-favicon.svg`, PNGs e `.ico`) e slider de tema com 3 posições fixas (Tema claro, Meio-termo e Tema escuro) e preferência salva no navegador.
+
+- **Etapa 2 (Rolador de dados):**
+  - Motor de rolagem independente da interface em `shared/dice.ts` (pronto para ser reaproveitado nas fichas, no Escudo do Mestre e na futura versão web, conforme a seção 14.1).
+  - Sorteio com `crypto.getRandomValues` e amostragem por rejeição para garantir chances exatamente iguais para cada lado do dado.
+  - Suporte a `d4, d6, d8, d10, d12, d20, d100`, dado com lados personalizados, quantidade, modificador, vantagem/desvantagem em `d20` e texto (como `2d8+3` e `4d6 menor 3`).
+  - Acessível pela aba **Dados** e por um botão flutuante em qualquer tela, compartilhando o mesmo histórico da sessão.
 
 ## 14. Fase 2: Atlas Web e mesas online
 

@@ -12,6 +12,7 @@ import {
 } from "../types";
 import { AtlasLogo } from "./AtlasLogo";
 import { compressCoverImage } from "./CreateWorldModal";
+import { DiceRollerPanel } from "./DiceRollerPanel";
 import { ThemeSlider } from "./ThemeSlider";
 import type { ThemeStep } from "../theme";
 
@@ -21,6 +22,7 @@ interface WorldWorkspaceProps {
   onThemeChange: (next: ThemeStep) => void;
   onBack: () => void;
   onUpdate: (id: string, input: UpdateWorldInput) => Promise<WorldSummary>;
+  onActiveTabChange?: (tab: string) => void;
 }
 
 type ActiveTab = "visao_geral" | WorldTabId;
@@ -45,6 +47,7 @@ export function WorldWorkspace({
   onThemeChange,
   onBack,
   onUpdate,
+  onActiveTabChange,
 }: WorldWorkspaceProps) {
   const [name, setName] = useState(world.name);
   const [tagline, setTagline] = useState(world.tagline);
@@ -65,7 +68,12 @@ export function WorldWorkspace({
     setCoverPreset(world.coverPreset);
     setCoverImage(world.coverImage);
     setEnabledTabs(world.enabledTabs);
+    setActiveTab("visao_geral");
   }, [world.id]);
+
+  useEffect(() => {
+    onActiveTabChange?.(activeTab);
+  }, [activeTab, onActiveTabChange]);
 
   useEffect(() => {
     return () => {
@@ -345,10 +353,9 @@ export function WorldWorkspace({
                 </div>
 
                 <div className="stage-callout">
-                  <strong className="accent-link-text">Etapa 1 concluída:</strong> criação de projetos por
-                  tipo, salvamento automático em SQLite com UUID, identidade visual em azul e rosa dos
-                  ventos, e tema claro/escuro contínuo. Na <strong>Etapa 2</strong>, chega o{" "}
-                  <strong>Rolador de dados</strong>!
+                  <strong className="accent-link-text">Etapa 2 concluída:</strong> agora você já conta
+                  com o <strong>Rolador de dados</strong> na aba Dados e no botão flutuante em qualquer
+                  tela. Na <strong>Etapa 3</strong>, a aba <strong>Mapa</strong> ganha vida!
                 </div>
               </section>
             </div>
@@ -391,6 +398,17 @@ export function WorldWorkspace({
               </div>
             </section>
           </>
+        ) : activeTab === "dados" ? (
+          <section className="panel-card">
+            <div style={{ marginBottom: 18 }}>
+              <h2 style={{ margin: "0 0 6px", fontSize: "1.35rem" }}>Rolador de dados</h2>
+              <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.92rem" }}>
+                Role qualquer dado comum ou personalizado, use vantagem/desvantagem ou digite expressões
+                como <code>2d8+3</code> e <code>4d6 menor 3</code>.
+              </p>
+            </div>
+            <DiceRollerPanel />
+          </section>
         ) : (
           <section
             className="panel-card"
