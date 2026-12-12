@@ -1,4 +1,12 @@
 import type {
+  CreateQuickCreatureTemplateInput,
+  GmScreenState,
+  PromoteQuickCreatureInput,
+  PromoteQuickCreatureResult,
+  QuickCreatureTemplate,
+  UpdateGmScreenInput,
+} from "../../shared/gmScreen";
+import type {
   CreateSheetInput,
   CreateSheetTemplateInput,
   StorageLocationInfo,
@@ -296,4 +304,56 @@ export function deleteSheetTemplate(
       method: "DELETE",
     }
   );
+}
+
+export function getGmScreenState(worldId: string): Promise<GmScreenState> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/gm-screen`);
+}
+
+export function updateGmScreenState(
+  worldId: string,
+  input: UpdateGmScreenInput
+): Promise<GmScreenState> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/gm-screen`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function listQuickCreatureTemplates(
+  worldId: string
+): Promise<{ templates: QuickCreatureTemplate[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/quick-creature-templates`);
+}
+
+export function createQuickCreatureTemplate(
+  worldId: string,
+  input: CreateQuickCreatureTemplateInput
+): Promise<QuickCreatureTemplate> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/quick-creature-templates`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteQuickCreatureTemplate(
+  worldId: string,
+  templateId: string
+): Promise<{ deleted: boolean }> {
+  return request(
+    `/api/worlds/${encodeURIComponent(worldId)}/quick-creature-templates/${encodeURIComponent(templateId)}`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
+export function promoteQuickCreatureToEntity(
+  worldId: string,
+  input: PromoteQuickCreatureInput
+): Promise<PromoteQuickCreatureResult> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/gm-screen/promote-creature`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }

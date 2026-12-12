@@ -314,7 +314,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - [x] Etapa 3
 - [x] Etapa 4
 - [x] Etapa 5
-- [ ] Etapa 6
+- [x] Etapa 6
 - [ ] Etapa 7
 - [ ] Etapa 8
 - [ ] Etapa 9
@@ -355,6 +355,13 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
   - Template de **D&D 5e (SRD 5.1, CC-BY 4.0)** incluído com atributos, bônus de proficiência, salvaguardas, 18 perícias, ataques, magias e rolagem integrada ao Rolador de dados; mais sistema de templates próprios salvos no SQLite (`sheet_templates` e `character_sheets`).
   - Recomendações de resolução exibidas nos envios de imagem (capa: `900×450 px`, mapa: `1600×900` a `2400×1600 px`, brasão/retrato: `512×512 px`).
   - Ficha compartilhada (`EntityDetailDrawer`) que sincroniza automaticamente menções `[[Nome]]` para criar vínculos na tabela `relations` e permite navegar clicando nas entidades ligadas.
+
+- **Etapa 6 (Escudo do Mestre):**
+  - Estado e regras do painel compartilhados em `shared/gmScreen.ts` e persistidos no SQLite (`gm_screen_state` e `quick_creature_templates`) com UUIDs e datas.
+  - Faixa fixa **Onde estamos** com trilha hierárquica clicável (abre o painel lateral da entidade sem sair do Escudo), troca rápida por lista ou miniatura interativa do **Mapa** com pinos, histórico de **Lugares recentes**, **situação atual** e tags rápidas.
+  - **Atalhos de personagens** vinculados diretamente às fichas reais (`character_sheets`): alteração direta de PV (`-5 / -1 / +1 / +5` ou número) e CA já atualiza a ficha verdadeira; condições rápidas e abertura da ficha completa em modal sem sair do Escudo.
+  - **Fichas rápidas (monstros e figurantes)** com modelos prontos (*Criatura pequena*, *Criatura média*, *Chefe*), modelos customizáveis salvos pelo mestre, duplicação com numeração automática (`Goblin 1..4` com PV independente), rolagem de ataque + dano em 1 clique e botão para **Salvar no mundo** como entidade permanente.
+  - Ferramentas integradas no mesmo painel (**Rolador de dados**, **Rastreador de iniciativa** com turnos e rodadas, **Notas rápidas** com links `[[Nome]]` e atalho **`Ctrl+K`** de busca rápida), organização/redimensionamento dos painéis salvo automaticamente, **Modo narração** e **Desfazer** com confirmação apenas em ações destrutivas.
 
 ## 14. Fase 2: Atlas Web e mesas online
 

@@ -1,0 +1,1935 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronRight,
+  Columns2,
+  CopyPlus,
+  Dices,
+  Edit3,
+  Eye,
+  FileText,
+  Globe,
+  GripVertical,
+  Heart,
+  Map as MapIcon,
+  MapPin,
+  Plus,
+  RotateCcw,
+  Search,
+  Shield,
+  Sparkles,
+  Square,
+  Swords,
+  Trash2,
+  UserPlus,
+  X,
+} from "lucide-react";
+import {
+  createEntity,
+  createQuickCreatureTemplate,
+  deleteEntity,
+  deleteQuickCreatureTemplate,
+  getGmScreenState,
+  listEntities,
+  listMaps,
+  listQuickCreatureTemplates,
+  listRelations,
+  listSheets,
+  promoteQuickCreatureToEntity,
+  restoreEntity,
+  updateGmScreenState,
+  updateSheet,
+} from "../api/worlds";
+import {
+  GM_CONDITION_PRESETS,
+  GM_PANEL_LABELS,
+  GM_SITUATION_TAG_PRESETS,
+  applyAcToSheetSections,
+  applyHpToSheetSections,
+  duplicateCreatureWithNumbering,
+  formatAttributeModifier,
+  generateGmUuid,
+  instantiateQuickCreatureFromTemplate,
+  parseSheetCombatSnapshot,
+  type CreateQuickCreatureTemplateInput,
+  type GmPanelId,
+  type GmScreenState,
+  type InitiativeEntry,
+  type QuickCreature,
+  type QuickCreatureAttack,
+  type QuickCreatureTemplate,
+  type UpdateGmScreenInput,
+} from "../../shared/gmScreen";
+import type { CharacterSheet } from "../../shared/sheets";
+import { useDice } from "../context/DiceContext";
+import {
+  ENTITY_TYPE_LABELS,
+  extractWikiMentions,
+  type DeletedEntitySnapshot,
+  type EntityRelation,
+  type WorldEntity,
+  type WorldMap,
+} from "../types";
+import { CircularCrest } from "./CircularCrest";
+import { DiceRollerPanel } from "./DiceRollerPanel";
+import { EntityDetailDrawer } from "./EntityDetailDrawer";
+import { GmLocationMapModal } from "./GmLocationMapModal";
+import { GmQuickSearchModal } from "./GmQuickSearchModal";
+import { QuickCreatureModal } from "./QuickCreatureModal";
+import { SheetEditor } from "./SheetEditor";
+
+interface GmScreenTabProps {
+  worldId: string;
+  onEntitiesCountChange?: (count: number) => void;
+}
+
+interface ConfirmDialogState {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  onConfirm: () => Promise<void>;
+}
+
+interface UndoToastState {
+  label: string;
+  onUndo: () => Promise<void>;
+}
+
+const ATTRIBUTE_ORDER: Array<{ key: keyof QuickCreature["attributes"]; label: string }> = [
+  { key: "for", label: "FOR" },
+  { key: "des", label: "DES" },
+  { key: "con", label: "CON" },
+  { key: "int", label: "INT" },
+  { key: "sab", label: "SAB" },
+  { key: "car", label: "CAR" },
+];
+
+export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps) {
+  const { rollExpression } = useDice();
+
+  const [gmState, setGmState] = useState<GmScreenState | null>(null);
+  const [entities, setEntities] = useState<WorldEntity[]>([]);
+  const [relations, setRelations] = useState<EntityRelation[]>([]);
+  const [maps, setMaps] = useState<WorldMap[]>([]);
+  const [sheets, setSheets] = useState<CharacterSheet[]>([]);
+  const [quickTemplates, setQuickTemplates] = useState<QuickCreatureTemplate[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  // Local text draft buffers for smooth typing + auto-save
+  const [situationDraft, setSituationDraft] = useState("");
+  const [notesDraft, setNotesDraft] = useState("");
+  const [customTagDraft, setCustomTagDraft] = useState("");
+  const [addingLocationLevel, setAddingLocationLevel] = useState(false);
+
+  // Drawers / modals (stay inside Escudo do Mestre)
+  const [openEntityId, setOpenEntityId] = useState<string | null>(null);
+  const [openSheetId, setOpenSheetId] = useState<string | null>(null);
+  const [showLocationMapModal, setShowLocationMapModal] = useState(false);
+  const [showQuickSearch, setShowQuickSearch] = useState(false);
+  const [showQuickCreatureModal, setShowQuickCreatureModal] = useState(false);
+  const [editingCreature, setEditingCreature] = useState<QuickCreature | null>(null);
+
+  // Popovers for conditions / sheet picker / initiative quick add
+  const [openConditionMenuFor, setOpenConditionMenuFor] = useState<string | null>(null);
+  const [customConditionDraft, setCustomConditionDraft] = useState("");
+  const [customInitName, setCustomInitName] = useState("");
+  const [customInitValue, setCustomInitValue] = useState("10");
+
+  // Last attack roll feedback per creature card
+  const [creatureLastRoll, setCreatureLastRoll] = useState<
+    Record<string, { attackName: string; hitTotal: number; damageTotal: number }>
+  >({});
+
+  // Drag & drop panel reordering + pin-sheet drag
+  const [draggedPanelId, setDraggedPanelId] = useState<GmPanelId | null>(null);
+
+  // Confirmations & Undo for destructive actions
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+  const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  const situationTimerRef = useRef<number | null>(null);
+  const notesTimerRef = useRef<number | null>(null);
+
+  const showUndoToast = useCallback((label: string, onUndo: () => Promise<void>) => {
+    if (undoTimerRef.current) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+    setUndoToast({ label, onUndo });
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoToast(null);
+      undoTimerRef.current = null;
+    }, 8000);
+  }, []);
+
+  const flashNotice = useCallback((msg: string) => {
+    setStatusNotice(msg);
+    window.setTimeout(() => {
+      setStatusNotice((curr) => (curr === msg ? null : curr));
+    }, 2600);
+  }, []);
+
+  const loadAll = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const [gmRes, entitiesRes, relationsRes, mapsRes, sheetsRes, templatesRes] =
+        await Promise.all([
+          getGmScreenState(worldId),
+          listEntities(worldId),
+          listRelations(worldId),
+          listMaps(worldId),
+          listSheets(worldId),
+          listQuickCreatureTemplates(worldId),
+        ]);
+      setGmState(gmRes);
+      setSituationDraft(gmRes.situationText);
+      setNotesDraft(gmRes.quickNotes);
+      setEntities(entitiesRes.entities);
+      setRelations(relationsRes.relations);
+      setMaps(mapsRes.maps);
+      setSheets(sheetsRes.sheets);
+      setQuickTemplates(templatesRes.templates);
+      onEntitiesCountChange?.(entitiesRes.entities.length);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível carregar o Escudo do Mestre.");
+    } finally {
+      setLoading(false);
+    }
+  }, [worldId, onEntitiesCountChange]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  // Ctrl+K or `/` shortcut for instant search of any world entity or sheet
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setShowQuickSearch(true);
+        return;
+      }
+      if (event.key === "/" && !showQuickSearch) {
+        const activeTag = (document.activeElement?.tagName ?? "").toLowerCase();
+        const isEditable =
+          activeTag === "input" ||
+          activeTag === "textarea" ||
+          activeTag === "select" ||
+          (document.activeElement as HTMLElement | null)?.isContentEditable;
+        if (!isEditable) {
+          event.preventDefault();
+          setShowQuickSearch(true);
+        }
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showQuickSearch]);
+
+  const patchGmState = useCallback(
+    async (patch: UpdateGmScreenInput) => {
+      setGmState((prev) => (prev ? { ...prev, ...patch } : prev));
+      try {
+        const updated = await updateGmScreenState(worldId, patch);
+        setGmState(updated);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Erro ao salvar alterações do Escudo.");
+      }
+    },
+    [worldId]
+  );
+
+  // Maps & lookups
+  const entityMap = useMemo(() => {
+    const map = new Map<string, WorldEntity>();
+    for (const entity of entities) {
+      map.set(entity.id, entity);
+    }
+    return map;
+  }, [entities]);
+
+  const sheetMap = useMemo(() => {
+    const map = new Map<string, CharacterSheet>();
+    for (const sheet of sheets) {
+      map.set(sheet.id, sheet);
+    }
+    return map;
+  }, [sheets]);
+
+  const openEntity = useMemo(
+    () => (openEntityId ? entityMap.get(openEntityId) ?? null : null),
+    [openEntityId, entityMap]
+  );
+
+  const openSheet = useMemo(
+    () => (openSheetId ? sheetMap.get(openSheetId) ?? null : null),
+    [openSheetId, sheetMap]
+  );
+
+  const locationChain = useMemo(() => {
+    if (!gmState) return [];
+    return gmState.locationEntityIds
+      .map((id) => entityMap.get(id))
+      .filter((e): e is WorldEntity => Boolean(e));
+  }, [gmState, entityMap]);
+
+  const recentLocations = useMemo(() => {
+    if (!gmState) return [];
+    const currentLast = gmState.locationEntityIds[gmState.locationEntityIds.length - 1];
+    return gmState.recentLocationEntityIds
+      .filter((id) => id !== currentLast)
+      .map((id) => entityMap.get(id))
+      .filter((e): e is WorldEntity => Boolean(e));
+  }, [gmState, entityMap]);
+
+  const pinnedSheets = useMemo(() => {
+    if (!gmState) return [];
+    return gmState.pinnedSheetIds
+      .map((id) => sheetMap.get(id))
+      .filter((s): s is CharacterSheet => Boolean(s));
+  }, [gmState, sheetMap]);
+
+  const unpinnedSheets = useMemo(() => {
+    if (!gmState) return [];
+    const pinnedSet = new Set(gmState.pinnedSheetIds);
+    return sheets.filter((s) => !pinnedSet.has(s.id));
+  }, [gmState, sheets]);
+
+  const detectedNoteMentions = useMemo(() => {
+    const names = extractWikiMentions(notesDraft);
+    const byLower = new Map(entities.map((e) => [e.name.trim().toLowerCase(), e]));
+    return names.map((name) => ({
+      name,
+      entity: byLower.get(name.trim().toLowerCase()) ?? null,
+    }));
+  }, [notesDraft, entities]);
+
+  // Location handlers (no confirmation!)
+  async function handleSelectRootOrJumpLocation(entityId: string) {
+    if (!gmState) return;
+    const idx = gmState.locationEntityIds.indexOf(entityId);
+    const nextChain =
+      idx >= 0 ? gmState.locationEntityIds.slice(0, idx + 1) : [entityId];
+    const nextRecent = [
+      entityId,
+      ...gmState.recentLocationEntityIds.filter((id) => id !== entityId),
+    ].slice(0, 8);
+    await patchGmState({
+      locationEntityIds: nextChain,
+      recentLocationEntityIds: nextRecent,
+    });
+  }
+
+  async function handleAppendLocationLevel(entityId: string) {
+    if (!gmState || !entityId) return;
+    const filtered = gmState.locationEntityIds.filter((id) => id !== entityId);
+    const nextChain = [...filtered, entityId];
+    const nextRecent = [
+      entityId,
+      ...gmState.recentLocationEntityIds.filter((id) => id !== entityId),
+    ].slice(0, 8);
+    setAddingLocationLevel(false);
+    await patchGmState({
+      locationEntityIds: nextChain,
+      recentLocationEntityIds: nextRecent,
+    });
+  }
+
+  async function handleRemoveLocationLevel(index: number) {
+    if (!gmState) return;
+    const nextChain = gmState.locationEntityIds.filter((_, idx) => idx !== index);
+    await patchGmState({ locationEntityIds: nextChain });
+  }
+
+  function handleSituationTextChange(value: string) {
+    setSituationDraft(value);
+    if (situationTimerRef.current) {
+      window.clearTimeout(situationTimerRef.current);
+    }
+    situationTimerRef.current = window.setTimeout(() => {
+      void patchGmState({ situationText: value });
+    }, 450);
+  }
+
+  function handleNotesChange(value: string) {
+    setNotesDraft(value);
+    if (notesTimerRef.current) {
+      window.clearTimeout(notesTimerRef.current);
+    }
+    notesTimerRef.current = window.setTimeout(() => {
+      void patchGmState({ quickNotes: value });
+    }, 450);
+  }
+
+  async function handleToggleSituationTag(tag: string) {
+    if (!gmState) return;
+    const exists = gmState.situationTags.includes(tag);
+    const nextTags = exists
+      ? gmState.situationTags.filter((t) => t !== tag)
+      : [...gmState.situationTags, tag];
+    await patchGmState({ situationTags: nextTags });
+  }
+
+  async function handleAddCustomTag() {
+    const clean = customTagDraft.trim();
+    if (!clean || !gmState) return;
+    setCustomTagDraft("");
+    if (!gmState.situationTags.includes(clean)) {
+      await patchGmState({ situationTags: [...gmState.situationTags, clean] });
+    }
+  }
+
+  // Character shortcut handlers (shared data with real CharacterSheet!)
+  async function handlePinSheet(sheetId: string) {
+    if (!gmState || !sheetId) return;
+    if (gmState.pinnedSheetIds.includes(sheetId)) return;
+    await patchGmState({ pinnedSheetIds: [...gmState.pinnedSheetIds, sheetId] });
+  }
+
+  async function handleUnpinSheet(sheetId: string) {
+    if (!gmState) return;
+    await patchGmState({
+      pinnedSheetIds: gmState.pinnedSheetIds.filter((id) => id !== sheetId),
+    });
+  }
+
+  async function handleAdjustSheetHp(
+    sheet: CharacterSheet,
+    nextCurrent: number,
+    nextMax?: number
+  ) {
+    const snapshot = parseSheetCombatSnapshot(sheet);
+    if (!snapshot.hpFieldId) return;
+    const nextSections = applyHpToSheetSections(
+      sheet.sections,
+      snapshot.hpFieldId,
+      nextCurrent,
+      nextMax
+    );
+    // Optimistic update so rapid -1/+1 clicks stay responsive
+    setSheets((prev) =>
+      prev.map((s) => (s.id === sheet.id ? { ...s, sections: nextSections } : s))
+    );
+    try {
+      const saved = await updateSheet(worldId, sheet.id, { sections: nextSections });
+      setSheets((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao atualizar PV da ficha.");
+      await loadAll();
+    }
+  }
+
+  async function handleAdjustSheetAc(sheet: CharacterSheet, nextAc: number) {
+    const snapshot = parseSheetCombatSnapshot(sheet);
+    if (!snapshot.acFieldId || !snapshot.acEditable) return;
+    const nextSections = applyAcToSheetSections(sheet.sections, snapshot.acFieldId, nextAc);
+    setSheets((prev) =>
+      prev.map((s) => (s.id === sheet.id ? { ...s, sections: nextSections } : s))
+    );
+    try {
+      const saved = await updateSheet(worldId, sheet.id, { sections: nextSections });
+      setSheets((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao atualizar CA da ficha.");
+    }
+  }
+
+  async function handleToggleSheetCondition(sheetId: string, condition: string) {
+    if (!gmState) return;
+    const currentList = gmState.sheetConditions[sheetId] ?? [];
+    const nextList = currentList.includes(condition)
+      ? currentList.filter((c) => c !== condition)
+      : [...currentList, condition];
+    const nextConditions = { ...gmState.sheetConditions };
+    if (nextList.length === 0) {
+      delete nextConditions[sheetId];
+    } else {
+      nextConditions[sheetId] = nextList;
+    }
+    await patchGmState({ sheetConditions: nextConditions });
+  }
+
+  // Quick creature handlers
+  async function handleCreateQuickCreatures(created: QuickCreature[]) {
+    if (!gmState) return;
+    await patchGmState({
+      quickCreatures: [...gmState.quickCreatures, ...created],
+    });
+  }
+
+  async function handleQuickSpawnTemplate(tpl: QuickCreatureTemplate) {
+    if (!gmState) return;
+    const existingNames = gmState.quickCreatures.map((c) => c.name);
+    const [created] = instantiateQuickCreatureFromTemplate(tpl, existingNames, 1);
+    await patchGmState({
+      quickCreatures: [...gmState.quickCreatures, created],
+    });
+  }
+
+  async function handleDuplicateOneMore(creature: QuickCreature) {
+    if (!gmState) return;
+    const existingNames = gmState.quickCreatures.map((c) => c.name);
+    const [copy] = duplicateCreatureWithNumbering(
+      {
+        name: creature.name,
+        hpCurrent: creature.hpMax,
+        hpMax: creature.hpMax,
+        ac: creature.ac,
+        attributes: creature.attributes,
+        attacks: creature.attacks,
+        notes: creature.notes,
+        conditions: [],
+      },
+      existingNames,
+      1
+    );
+    await patchGmState({
+      quickCreatures: [...gmState.quickCreatures, copy],
+    });
+  }
+
+  async function handleUpdateQuickCreature(updated: QuickCreature) {
+    if (!gmState) return;
+    await patchGmState({
+      quickCreatures: gmState.quickCreatures.map((c) => (c.id === updated.id ? updated : c)),
+    });
+  }
+
+  async function handleToggleCreatureCondition(creature: QuickCreature, condition: string) {
+    const exists = creature.conditions.includes(condition);
+    const nextConditions = exists
+      ? creature.conditions.filter((c) => c !== condition)
+      : [...creature.conditions, condition];
+    await handleUpdateQuickCreature({
+      ...creature,
+      conditions: nextConditions,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  function requestDiscardQuickCreature(creature: QuickCreature) {
+    if (!gmState) return;
+    const prevCreatures = gmState.quickCreatures;
+    const prevInitiative = gmState.initiativeEntries;
+    setConfirmDialog({
+      title: `Descartar ${creature.name}?`,
+      message: creature.linkedEntityId
+        ? "Isso remove a ficha rápida deste encontro (a entidade salva no mundo continua intacta)."
+        : "Isso remove esta ficha temporária do Escudo. Você poderá desfazer logo em seguida.",
+      confirmLabel: "Descartar",
+      onConfirm: async () => {
+        const nextCreatures = prevCreatures.filter((c) => c.id !== creature.id);
+        const nextInit = prevInitiative.filter(
+          (e) => !(e.kind === "creature" && e.refId === creature.id)
+        );
+        await patchGmState({
+          quickCreatures: nextCreatures,
+          initiativeEntries: nextInit,
+        });
+        showUndoToast(`"${creature.name}" descartado.`, async () => {
+          await patchGmState({
+            quickCreatures: prevCreatures,
+            initiativeEntries: prevInitiative,
+          });
+        });
+      },
+    });
+  }
+
+  async function handleSaveQuickTemplate(input: CreateQuickCreatureTemplateInput) {
+    const created = await createQuickCreatureTemplate(worldId, input);
+    setQuickTemplates((prev) => [created, ...prev]);
+    return created;
+  }
+
+  function requestDeleteQuickTemplate(templateId: string) {
+    const tpl = quickTemplates.find((t) => t.id === templateId);
+    if (!tpl || tpl.isBuiltIn) return;
+    setConfirmDialog({
+      title: `Apagar modelo "${tpl.name}"?`,
+      message: "O modelo deixará de aparecer na lista rápida de criação.",
+      confirmLabel: "Apagar modelo",
+      onConfirm: async () => {
+        await deleteQuickCreatureTemplate(worldId, templateId);
+        setQuickTemplates((prev) => prev.filter((t) => t.id !== templateId));
+        showUndoToast(`Modelo "${tpl.name}" apagado.`, async () => {
+          const restored = await createQuickCreatureTemplate(worldId, {
+            name: tpl.name,
+            description: tpl.description,
+            hpMax: tpl.hpMax,
+            ac: tpl.ac,
+            attributes: tpl.attributes,
+            attacks: tpl.attacks,
+            notes: tpl.notes,
+          });
+          setQuickTemplates((prev) => [restored, ...prev]);
+        });
+      },
+    });
+  }
+
+  async function handlePromoteCreature(creature: QuickCreature) {
+    try {
+      const result = await promoteQuickCreatureToEntity(worldId, {
+        creatureId: creature.id,
+        entityType: "personagem",
+      });
+      setGmState(result.gmScreen);
+      await loadAll();
+      flashNotice(`"${result.entity.name}" salvo permanentemente nas entidades do mundo.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao salvar criatura no mundo.");
+    }
+  }
+
+  function handleRollCreatureAttack(creature: QuickCreature, attack: QuickCreatureAttack) {
+    try {
+      const hitExpr =
+        attack.attackBonus >= 0 ? `1d20+${attack.attackBonus}` : `1d20${attack.attackBonus}`;
+      const hitResult = rollExpression(hitExpr, `${creature.name} — ${attack.name} (Acerto)`);
+      const dmgResult = rollExpression(
+        attack.damageExpr || "1d6",
+        `${creature.name} — ${attack.name} (Dano)`
+      );
+      setCreatureLastRoll((prev) => ({
+        ...prev,
+        [creature.id]: {
+          attackName: attack.name,
+          hitTotal: hitResult.total,
+          damageTotal: dmgResult.total,
+        },
+      }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Expressão de dano inválida neste ataque.");
+    }
+  }
+
+  // Initiative tracker handlers
+  async function handleAddInitiative(entry: Omit<InitiativeEntry, "id">) {
+    if (!gmState) return;
+    const nextEntry: InitiativeEntry = { id: generateGmUuid(), ...entry };
+    const nextEntries = [...gmState.initiativeEntries, nextEntry].sort(
+      (a, b) => b.initiative - a.initiative
+    );
+    await patchGmState({ initiativeEntries: nextEntries });
+  }
+
+  async function handleRollSheetInitiative(sheet: CharacterSheet) {
+    const snapshot = parseSheetCombatSnapshot(sheet);
+    const expr =
+      snapshot.initiativeBonus >= 0
+        ? `1d20+${snapshot.initiativeBonus}`
+        : `1d20${snapshot.initiativeBonus}`;
+    const result = rollExpression(expr, `${sheet.name} — Iniciativa`);
+    await handleAddInitiative({
+      name: sheet.name,
+      initiative: result.total,
+      kind: "sheet",
+      refId: sheet.id,
+    });
+  }
+
+  async function handleRollCreatureInitiative(creature: QuickCreature) {
+    const desMod = Math.floor((creature.attributes.des - 10) / 2);
+    const expr = desMod >= 0 ? `1d20+${desMod}` : `1d20${desMod}`;
+    const result = rollExpression(expr, `${creature.name} — Iniciativa`);
+    await handleAddInitiative({
+      name: creature.name,
+      initiative: result.total,
+      kind: "creature",
+      refId: creature.id,
+    });
+  }
+
+  async function handleNextTurn() {
+    if (!gmState || gmState.initiativeEntries.length === 0) return;
+    const total = gmState.initiativeEntries.length;
+    const nextIdx = (gmState.initiativeActiveIndex + 1) % total;
+    const nextRound = nextIdx === 0 ? gmState.initiativeRound + 1 : gmState.initiativeRound;
+    await patchGmState({
+      initiativeActiveIndex: nextIdx,
+      initiativeRound: nextRound,
+    });
+  }
+
+  async function handleSortInitiative() {
+    if (!gmState) return;
+    const sorted = [...gmState.initiativeEntries].sort((a, b) => b.initiative - a.initiative);
+    await patchGmState({ initiativeEntries: sorted, initiativeActiveIndex: 0 });
+  }
+
+  function requestClearInitiative() {
+    if (!gmState || gmState.initiativeEntries.length === 0) return;
+    const prevEntries = gmState.initiativeEntries;
+    const prevRound = gmState.initiativeRound;
+    const prevIdx = gmState.initiativeActiveIndex;
+    setConfirmDialog({
+      title: "Limpar rastreador de iniciativa?",
+      message: "Remove todos os participantes e volta para a Rodada 1.",
+      confirmLabel: "Limpar iniciativa",
+      onConfirm: async () => {
+        await patchGmState({
+          initiativeEntries: [],
+          initiativeRound: 1,
+          initiativeActiveIndex: 0,
+        });
+        showUndoToast("Iniciativa limpa.", async () => {
+          await patchGmState({
+            initiativeEntries: prevEntries,
+            initiativeRound: prevRound,
+            initiativeActiveIndex: prevIdx,
+          });
+        });
+      },
+    });
+  }
+
+  // Panel reordering & resizing
+  async function handleMovePanel(panelId: GmPanelId, direction: -1 | 1) {
+    if (!gmState) return;
+    const currentOrder = [...gmState.panelOrder];
+    const index = currentOrder.indexOf(panelId);
+    const targetIndex = index + direction;
+    if (index < 0 || targetIndex < 0 || targetIndex >= currentOrder.length) return;
+    const [item] = currentOrder.splice(index, 1);
+    currentOrder.splice(targetIndex, 0, item);
+    await patchGmState({ panelOrder: currentOrder });
+  }
+
+  async function handleDropPanel(targetPanelId: GmPanelId) {
+    if (!gmState || !draggedPanelId || draggedPanelId === targetPanelId) {
+      setDraggedPanelId(null);
+      return;
+    }
+    const order = [...gmState.panelOrder];
+    const fromIdx = order.indexOf(draggedPanelId);
+    const toIdx = order.indexOf(targetPanelId);
+    setDraggedPanelId(null);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const [moved] = order.splice(fromIdx, 1);
+    order.splice(toIdx, 0, moved);
+    await patchGmState({ panelOrder: order });
+  }
+
+  async function handleTogglePanelSize(panelId: GmPanelId) {
+    if (!gmState) return;
+    const nextSize = gmState.panelSizes[panelId] === "wide" ? "normal" : "wide";
+    await patchGmState({
+      panelSizes: {
+        ...gmState.panelSizes,
+        [panelId]: nextSize,
+      },
+    });
+  }
+
+  async function handleCreateEntityFromNoteMention(mentionName: string) {
+    try {
+      const created = await createEntity(worldId, {
+        type: "local",
+        name: mentionName,
+        summary: "Criada pelas notas rápidas do Escudo do Mestre.",
+      });
+      await loadAll();
+      setOpenEntityId(created.id);
+      flashNotice(`Entidade "${created.name}" criada.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao criar entidade.");
+    }
+  }
+
+  function handleRequestDeleteEntity(entity: WorldEntity) {
+    setConfirmDialog({
+      title: `Excluir "${entity.name}"?`,
+      message: "Ela sairá do banco de entidades e marcadores, mas você pode desfazer.",
+      confirmLabel: "Excluir",
+      onConfirm: async () => {
+        const res = await deleteEntity(worldId, entity.id);
+        setOpenEntityId(null);
+        await loadAll();
+        if (res.snapshot) {
+          const snapshot: DeletedEntitySnapshot = res.snapshot;
+          showUndoToast(`Entidade "${entity.name}" removida.`, async () => {
+            await restoreEntity(worldId, snapshot);
+            await loadAll();
+          });
+        }
+      },
+    });
+  }
+
+  if (loading && !gmState) {
+    return (
+      <section className="panel-card">
+        <p className="field-help">Preparando o Escudo do Mestre...</p>
+      </section>
+    );
+  }
+
+  if (!gmState) {
+    return (
+      <section className="panel-card">
+        <p className="error-banner">{error ?? "Escudo do Mestre indisponível."}</p>
+      </section>
+    );
+  }
+
+  const orderedPanels = gmState.panelOrder;
+
+  function renderPanelContent(panelId: GmPanelId) {
+    switch (panelId) {
+      case "shortcuts":
+        return (
+          <div className="gm-panel-body">
+            <div className="gm-shortcuts-toolbar">
+              {unpinnedSheets.length > 0 ? (
+                <select
+                  className="select-input gm-pin-select"
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      void handlePinSheet(e.target.value);
+                    }
+                  }}
+                >
+                  <option value="">+ Fixar ficha de personagem ou NPC...</option>
+                  {unpinnedSheets.map((sheet) => (
+                    <option key={sheet.id} value={sheet.id}>
+                      {sheet.name} ({sheet.role === "npc" ? "NPC" : "Jogador"})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="field-help">
+                  {sheets.length === 0
+                    ? "Crie personagens na aba Fichas para fixá-los aqui."
+                    : "Todas as fichas do projeto já estão no Escudo."}
+                </span>
+              )}
+
+              {unpinnedSheets.length > 0 && !gmState?.narrationMode && (
+                <div className="gm-draggable-sheets-strip">
+                  {unpinnedSheets.slice(0, 5).map((sheet) => (
+                    <button
+                      key={sheet.id}
+                      type="button"
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData("text/atlas-sheet-id", sheet.id);
+                      }}
+                      onClick={() => handlePinSheet(sheet.id)}
+                      className="gm-quick-pin-chip"
+                      title="Clique ou arraste para fixar no Escudo"
+                    >
+                      <UserPlus size={12} /> {sheet.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div
+              className="gm-shortcuts-grid"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                const draggedSheetId = e.dataTransfer.getData("text/atlas-sheet-id");
+                if (draggedSheetId) {
+                  e.preventDefault();
+                  void handlePinSheet(draggedSheetId);
+                }
+              }}
+            >
+              {pinnedSheets.length === 0 ? (
+                <div className="gm-empty-dropzone">
+                  Escolha uma ficha acima (ou arraste até aqui) para acompanhar PV, CA e condições
+                  em tempo real.
+                </div>
+              ) : (
+                pinnedSheets.map((sheet) => {
+                  const snap = parseSheetCombatSnapshot(sheet);
+                  const hpPct =
+                    snap.hpMax > 0
+                      ? Math.max(0, Math.min(100, Math.round((snap.hpCurrent / snap.hpMax) * 100)))
+                      : 0;
+                  const conditions = gmState?.sheetConditions[sheet.id] ?? [];
+
+                  return (
+                    <article key={sheet.id} className="gm-char-card">
+                      <div className="gm-char-card-top">
+                        <button
+                          type="button"
+                          className="gm-char-identity"
+                          onClick={() => setOpenSheetId(sheet.id)}
+                          title="Clique para abrir a ficha completa no painel lateral"
+                        >
+                          <CircularCrest
+                            imageSrc={sheet.imageUrl}
+                            fallbackText={sheet.name.slice(0, 2).toUpperCase()}
+                            backgroundColor={sheet.portraitCrop?.color ?? "#22a2e0"}
+                            size={46}
+                            scale={sheet.portraitCrop?.scale ?? 1}
+                            offsetX={sheet.portraitCrop?.x ?? 0}
+                            offsetY={sheet.portraitCrop?.y ?? 0}
+                          />
+                          <div className="gm-char-title-wrap">
+                            <strong>{sheet.name}</strong>
+                            <span>
+                              {sheet.role === "npc" ? "NPC" : "Jogador"} ·{" "}
+                              <small className="accent-link-text">Abrir ficha</small>
+                            </span>
+                          </div>
+                        </button>
+
+                        <div className="gm-char-ac-badge" title="Classe de Armadura / Defesa">
+                          <Shield size={13} />
+                          {snap.acEditable ? (
+                            <input
+                              type="number"
+                              className="gm-inline-num-input"
+                              value={snap.acValue}
+                              onChange={(e) =>
+                                void handleAdjustSheetAc(
+                                  sheet,
+                                  Number.parseInt(e.target.value, 10) || 0
+                                )
+                              }
+                              aria-label={`CA de ${sheet.name}`}
+                            />
+                          ) : (
+                            <strong>CA {snap.acValue}</strong>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="gm-hp-block">
+                        <div className="gm-hp-numbers">
+                          <span className="gm-hp-label">
+                            <Heart size={13} /> PV
+                          </span>
+                          <div className="gm-hp-direct">
+                            <input
+                              type="number"
+                              className="gm-inline-num-input gm-hp-input"
+                              value={snap.hpCurrent}
+                              onChange={(e) =>
+                                void handleAdjustSheetHp(
+                                  sheet,
+                                  Number.parseInt(e.target.value, 10) || 0
+                                )
+                              }
+                              aria-label={`PV atual de ${sheet.name}`}
+                            />
+                            <span>/ {snap.hpMax}</span>
+                          </div>
+                        </div>
+
+                        <div className="gm-hp-track">
+                          <div
+                            className={`gm-hp-fill ${
+                              hpPct <= 25 ? "is-low" : hpPct <= 55 ? "is-mid" : ""
+                            }`}
+                            style={{ width: `${hpPct}%` }}
+                          />
+                        </div>
+
+                        <div className="gm-hp-buttons">
+                          {[-5, -1, 1, 5].map((delta) => (
+                            <button
+                              key={delta}
+                              type="button"
+                              className={`gm-hp-step-btn ${delta < 0 ? "is-dmg" : "is-heal"}`}
+                              onClick={() =>
+                                void handleAdjustSheetHp(sheet, snap.hpCurrent + delta)
+                              }
+                            >
+                              {delta > 0 ? `+${delta}` : delta}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="gm-conditions-row">
+                        {conditions.map((cond) => (
+                          <button
+                            key={cond}
+                            type="button"
+                            className="gm-condition-chip is-active"
+                            onClick={() => void handleToggleSheetCondition(sheet.id, cond)}
+                            title="Clique para remover condição"
+                          >
+                            {cond} <X size={11} />
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="gm-condition-add-btn"
+                          onClick={() =>
+                            setOpenConditionMenuFor((curr) =>
+                              curr === `sheet:${sheet.id}` ? null : `sheet:${sheet.id}`
+                            )
+                          }
+                        >
+                          + Condição
+                        </button>
+                      </div>
+
+                      {openConditionMenuFor === `sheet:${sheet.id}` && (
+                        <div className="gm-condition-popover">
+                          <div className="gm-condition-presets">
+                            {GM_CONDITION_PRESETS.map((cond) => (
+                              <button
+                                key={cond}
+                                type="button"
+                                className={`gm-condition-chip ${
+                                  conditions.includes(cond) ? "is-active" : ""
+                                }`}
+                                onClick={() => void handleToggleSheetCondition(sheet.id, cond)}
+                              >
+                                {cond}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="gm-condition-custom-row">
+                            <input
+                              className="text-input"
+                              placeholder="Outra condição..."
+                              value={customConditionDraft}
+                              onChange={(e) => setCustomConditionDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" && customConditionDraft.trim()) {
+                                  e.preventDefault();
+                                  void handleToggleSheetCondition(
+                                    sheet.id,
+                                    customConditionDraft.trim()
+                                  );
+                                  setCustomConditionDraft("");
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="ghost-button"
+                              onClick={() => {
+                                if (customConditionDraft.trim()) {
+                                  void handleToggleSheetCondition(
+                                    sheet.id,
+                                    customConditionDraft.trim()
+                                  );
+                                  setCustomConditionDraft("");
+                                }
+                              }}
+                            >
+                              Ok
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="gm-card-footer-actions">
+                        <button
+                          type="button"
+                          className="ghost-button gm-mini-btn"
+                          onClick={() => void handleRollSheetInitiative(sheet)}
+                          title="Rolar 1d20 e entrar na iniciativa"
+                        >
+                          <Dices size={13} /> Iniciativa
+                        </button>
+                        {!gmState?.narrationMode && (
+                          <button
+                            type="button"
+                            className="ghost-button gm-mini-btn"
+                            onClick={() => void handleUnpinSheet(sheet.id)}
+                            title="Tirar atalho do Escudo (a ficha não é apagada)"
+                          >
+                            <X size={13} /> Desafixar
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        );
+
+      case "quick_creatures":
+        return (
+          <div className="gm-panel-body">
+            <div className="gm-creatures-toolbar">
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => {
+                  setEditingCreature(null);
+                  setShowQuickCreatureModal(true);
+                }}
+              >
+                <Plus size={15} /> Ficha rápida
+              </button>
+
+              {!gmState?.narrationMode && (
+                <div className="gm-quick-spawn-strip">
+                  <span>Criar em 1 clique:</span>
+                  {quickTemplates.slice(0, 4).map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      className="ghost-button gm-mini-btn"
+                      onClick={() => void handleQuickSpawnTemplate(tpl)}
+                      title={tpl.description}
+                    >
+                      + {tpl.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {gmState?.quickCreatures.length === 0 ? (
+              <div className="gm-empty-dropzone">
+                Use <strong>+ Ficha rápida</strong> para improvisar monstros ou figurantes em
+                segundos (ou crie bandos numerados como Goblin 1, Goblin 2, Goblin 3...).
+              </div>
+            ) : (
+              <div className="gm-creatures-grid">
+                {gmState?.quickCreatures.map((creature) => {
+                  const hpPct =
+                    creature.hpMax > 0
+                      ? Math.max(
+                          0,
+                          Math.min(100, Math.round((creature.hpCurrent / creature.hpMax) * 100))
+                        )
+                      : 0;
+                  const lastRoll = creatureLastRoll[creature.id];
+
+                  return (
+                    <article key={creature.id} className="gm-creature-card">
+                      <div className="gm-creature-head">
+                        <div className="gm-creature-title">
+                          <strong>{creature.name}</strong>
+                          <div className="gm-creature-badges">
+                            <span className="gm-ac-pill">
+                              <Shield size={12} /> CA {creature.ac}
+                            </span>
+                            {creature.linkedEntityId && (
+                              <button
+                                type="button"
+                                className="gm-saved-entity-pill"
+                                onClick={() => setOpenEntityId(creature.linkedEntityId)}
+                                title="Abrir entidade permanente no painel lateral"
+                              >
+                                <Globe size={11} /> No mundo
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {!gmState.narrationMode && (
+                          <div className="gm-creature-icon-actions">
+                            <button
+                              type="button"
+                              className="icon-button"
+                              title="Criar mais 1 cópia numerada"
+                              onClick={() => void handleDuplicateOneMore(creature)}
+                            >
+                              <CopyPlus size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              title="Editar bloco"
+                              onClick={() => {
+                                setEditingCreature(creature);
+                                setShowQuickCreatureModal(true);
+                              }}
+                            >
+                              <Edit3 size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              title="Descartar criatura"
+                              onClick={() => requestDiscardQuickCreature(creature)}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="gm-hp-block">
+                        <div className="gm-hp-numbers">
+                          <span className="gm-hp-label">
+                            <Heart size={13} /> PV
+                          </span>
+                          <div className="gm-hp-direct">
+                            <input
+                              type="number"
+                              className="gm-inline-num-input gm-hp-input"
+                              value={creature.hpCurrent}
+                              onChange={(e) =>
+                                void handleUpdateQuickCreature({
+                                  ...creature,
+                                  hpCurrent: Math.max(0, Number.parseInt(e.target.value, 10) || 0),
+                                  updatedAt: new Date().toISOString(),
+                                })
+                              }
+                            />
+                            <span>/ {creature.hpMax}</span>
+                          </div>
+                        </div>
+
+                        <div className="gm-hp-track">
+                          <div
+                            className={`gm-hp-fill ${
+                              hpPct <= 25 ? "is-low" : hpPct <= 55 ? "is-mid" : ""
+                            }`}
+                            style={{ width: `${hpPct}%` }}
+                          />
+                        </div>
+
+                        <div className="gm-hp-buttons">
+                          {[-5, -1, 1, 5].map((delta) => (
+                            <button
+                              key={delta}
+                              type="button"
+                              className={`gm-hp-step-btn ${delta < 0 ? "is-dmg" : "is-heal"}`}
+                              onClick={() =>
+                                void handleUpdateQuickCreature({
+                                  ...creature,
+                                  hpCurrent: Math.max(0, creature.hpCurrent + delta),
+                                  updatedAt: new Date().toISOString(),
+                                })
+                              }
+                            >
+                              {delta > 0 ? `+${delta}` : delta}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="gm-mini-attrs-strip">
+                        {ATTRIBUTE_ORDER.map((attr) => {
+                          const score = creature.attributes[attr.key];
+                          return (
+                            <div key={attr.key} className="gm-mini-attr">
+                              <span>{attr.label}</span>
+                              <strong>{formatAttributeModifier(score)}</strong>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {creature.attacks.length > 0 && (
+                        <div className="gm-attacks-roll-list">
+                          {creature.attacks.map((attack) => (
+                            <button
+                              key={attack.id}
+                              type="button"
+                              className="gm-attack-roll-btn"
+                              onClick={() => handleRollCreatureAttack(creature, attack)}
+                              title="Clique para rolar acerto + dano automaticamente"
+                            >
+                              <Swords size={13} />
+                              <strong>{attack.name}</strong>
+                              <span>
+                                {attack.attackBonus >= 0
+                                  ? `+${attack.attackBonus}`
+                                  : attack.attackBonus}{" "}
+                                · {attack.damageExpr}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {lastRoll && (
+                        <div className="gm-creature-roll-result">
+                          <span>{lastRoll.attackName}:</span>
+                          <strong>Acerto {lastRoll.hitTotal}</strong>
+                          <span>·</span>
+                          <strong>Dano {lastRoll.damageTotal}</strong>
+                        </div>
+                      )}
+
+                      {creature.notes && (
+                        <p className="gm-creature-note">{creature.notes}</p>
+                      )}
+
+                      <div className="gm-conditions-row">
+                        {creature.conditions.map((cond) => (
+                          <button
+                            key={cond}
+                            type="button"
+                            className="gm-condition-chip is-active"
+                            onClick={() => void handleToggleCreatureCondition(creature, cond)}
+                          >
+                            {cond} <X size={11} />
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="gm-condition-add-btn"
+                          onClick={() =>
+                            setOpenConditionMenuFor((curr) =>
+                              curr === `creature:${creature.id}`
+                                ? null
+                                : `creature:${creature.id}`
+                            )
+                          }
+                        >
+                          + Condição
+                        </button>
+                      </div>
+
+                      {openConditionMenuFor === `creature:${creature.id}` && (
+                        <div className="gm-condition-popover">
+                          <div className="gm-condition-presets">
+                            {GM_CONDITION_PRESETS.map((cond) => (
+                              <button
+                                key={cond}
+                                type="button"
+                                className={`gm-condition-chip ${
+                                  creature.conditions.includes(cond) ? "is-active" : ""
+                                }`}
+                                onClick={() =>
+                                  void handleToggleCreatureCondition(creature, cond)
+                                }
+                              >
+                                {cond}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="gm-card-footer-actions">
+                        <button
+                          type="button"
+                          className="ghost-button gm-mini-btn"
+                          onClick={() => void handleRollCreatureInitiative(creature)}
+                        >
+                          <Dices size={13} /> Iniciativa
+                        </button>
+                        {!creature.linkedEntityId && !gmState.narrationMode && (
+                          <button
+                            type="button"
+                            className="ghost-button gm-mini-btn"
+                            onClick={() => void handlePromoteCreature(creature)}
+                            title="Transformar em entidade fixa no banco do mundo"
+                          >
+                            <Globe size={13} /> Salvar no mundo
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+
+      case "initiative":
+        return (
+          <div className="gm-panel-body">
+            <div className="gm-init-header">
+              <div className="gm-round-badge">
+                Rodada <strong>{gmState?.initiativeRound ?? 1}</strong>
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="primary-button gm-mini-btn"
+                  onClick={() => void handleNextTurn()}
+                  disabled={!gmState || gmState.initiativeEntries.length === 0}
+                >
+                  Próximo turno <ChevronRight size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="ghost-button gm-mini-btn"
+                  onClick={() => void handleSortInitiative()}
+                  disabled={!gmState || gmState.initiativeEntries.length < 2}
+                >
+                  Ordenar
+                </button>
+                {gmState && gmState.initiativeEntries.length > 0 && (
+                  <button
+                    type="button"
+                    className="ghost-button gm-mini-btn"
+                    onClick={requestClearInitiative}
+                  >
+                    Limpar
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {!gmState?.narrationMode && (
+              <div className="gm-init-add-row">
+                <input
+                  className="text-input"
+                  placeholder="Nome na iniciativa..."
+                  value={customInitName}
+                  onChange={(e) => setCustomInitName(e.target.value)}
+                />
+                <input
+                  type="number"
+                  className="text-input gm-init-score-input"
+                  value={customInitValue}
+                  onChange={(e) => setCustomInitValue(e.target.value)}
+                  title="Valor da iniciativa"
+                />
+                <button
+                  type="button"
+                  className="ghost-button gm-mini-btn"
+                  onClick={() => {
+                    const clean = customInitName.trim();
+                    if (!clean) return;
+                    const score = Number.parseInt(customInitValue, 10) || 10;
+                    setCustomInitName("");
+                    void handleAddInitiative({
+                      name: clean,
+                      initiative: score,
+                      kind: "custom",
+                      refId: null,
+                    });
+                  }}
+                >
+                  <Plus size={14} /> Add
+                </button>
+              </div>
+            )}
+
+            {gmState?.initiativeEntries.length === 0 ? (
+              <p className="field-help" style={{ marginTop: 10 }}>
+                Use o botão <strong>Iniciativa</strong> nos cards de personagens/monstros ou
+                adicione manualmente acima.
+              </p>
+            ) : (
+              <ul className="gm-init-list">
+                {gmState?.initiativeEntries.map((entry, idx) => {
+                  const isActive = idx === gmState.initiativeActiveIndex;
+                  return (
+                    <li
+                      key={entry.id}
+                      className={`gm-init-item ${isActive ? "is-active" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        className="gm-init-main"
+                        onClick={() => void patchGmState({ initiativeActiveIndex: idx })}
+                        title="Clique para marcar como turno atual"
+                      >
+                        <span className="gm-init-badge">{entry.initiative}</span>
+                        <strong>{entry.name}</strong>
+                        {isActive && <span className="gm-turn-tag">Vez atual</span>}
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={() =>
+                          void patchGmState({
+                            initiativeEntries: gmState.initiativeEntries.filter(
+                              (item) => item.id !== entry.id
+                            ),
+                          })
+                        }
+                        aria-label={`Remover ${entry.name} da iniciativa`}
+                      >
+                        <X size={13} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        );
+
+      case "notes":
+        return (
+          <div className="gm-panel-body">
+            <textarea
+              className="textarea-input gm-notes-textarea"
+              rows={gmState?.narrationMode ? 7 : 5}
+              value={notesDraft}
+              onChange={(e) => handleNotesChange(e.target.value)}
+              onBlur={() => void patchGmState({ quickNotes: notesDraft })}
+              placeholder="Anote pistas, nomes improvisados e acontecimentos da sessão... Use [[Nome]] para ligar a entidades do mundo."
+            />
+            {detectedNoteMentions.length > 0 && (
+              <div className="gm-note-mentions">
+                <span>Menções detectadas:</span>
+                {detectedNoteMentions.map((item) =>
+                  item.entity ? (
+                    <button
+                      key={item.name}
+                      type="button"
+                      className="gm-mention-chip"
+                      onClick={() => setOpenEntityId(item.entity!.id)}
+                    >
+                      {item.entity.name} ({ENTITY_TYPE_LABELS[item.entity.type]})
+                    </button>
+                  ) : (
+                    <button
+                      key={item.name}
+                      type="button"
+                      className="gm-mention-chip is-missing"
+                      onClick={() => void handleCreateEntityFromNoteMention(item.name)}
+                    >
+                      + Criar "{item.name}"
+                    </button>
+                  )
+                )}
+              </div>
+            )}
+          </div>
+        );
+
+      case "dice":
+        return (
+          <div className="gm-panel-body">
+            <DiceRollerPanel compact />
+          </div>
+        );
+    }
+  }
+
+  return (
+    <section className={`gm-screen-root ${gmState.narrationMode ? "is-narration-mode" : ""}`}>
+      {error && (
+        <div className="error-banner" style={{ marginBottom: 12 }}>
+          {error}
+        </div>
+      )}
+
+      {statusNotice && (
+        <div className="gm-status-notice">
+          <Sparkles size={14} /> {statusNotice}
+        </div>
+      )}
+
+      {/* Barra fixa "Onde estamos" */}
+      <div className="gm-where-bar">
+        <div className="gm-where-top-row">
+          <div className="gm-where-breadcrumbs">
+            <span className="gm-where-label">
+              <MapPin size={15} /> Onde estamos:
+            </span>
+
+            {locationChain.length === 0 ? (
+              <span className="field-help">Nenhum lugar definido ainda — escolha um local</span>
+            ) : (
+              <div className="gm-crumbs-list">
+                {locationChain.map((loc, idx) => (
+                  <span key={loc.id} className="gm-crumb-item">
+                    {idx > 0 && <ChevronRight size={14} className="gm-crumb-sep" />}
+                    <button
+                      type="button"
+                      className="gm-crumb-button"
+                      onClick={() => setOpenEntityId(loc.id)}
+                      title={`Abrir detalhes de ${loc.name} no painel lateral`}
+                    >
+                      {loc.name}
+                    </button>
+                    {!gmState.narrationMode && (
+                      <button
+                        type="button"
+                        className="gm-crumb-remove"
+                        onClick={() => void handleRemoveLocationLevel(idx)}
+                        title="Remover nível"
+                        aria-label={`Remover ${loc.name}`}
+                      >
+                        <X size={11} />
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {addingLocationLevel ? (
+              <select
+                className="select-input gm-inline-loc-select"
+                autoFocus
+                defaultValue=""
+                onBlur={() => setAddingLocationLevel(false)}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    void handleAppendLocationLevel(e.target.value);
+                  }
+                }}
+              >
+                <option value="">Escolher sub-local...</option>
+                {entities.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name} ({ENTITY_TYPE_LABELS[e.type]})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              !gmState.narrationMode && (
+                <button
+                  type="button"
+                  className="ghost-button gm-mini-btn"
+                  onClick={() => setAddingLocationLevel(true)}
+                  disabled={entities.length === 0}
+                >
+                  <Plus size={13} /> Sub-local
+                </button>
+              )
+            )}
+          </div>
+
+          <div className="gm-where-actions">
+            <button
+              type="button"
+              className="ghost-button gm-mini-btn"
+              onClick={() => setShowLocationMapModal(true)}
+            >
+              <MapIcon size={14} /> Trocar / Mapa
+            </button>
+            <button
+              type="button"
+              className="ghost-button gm-mini-btn"
+              onClick={() => setShowQuickSearch(true)}
+              title="Atalho: Ctrl+K ou /"
+            >
+              <Search size={14} /> Buscar (Ctrl+K)
+            </button>
+            <button
+              type="button"
+              className={gmState.narrationMode ? "primary-button gm-mini-btn" : "ghost-button gm-mini-btn"}
+              onClick={() => void patchGmState({ narrationMode: !gmState.narrationMode })}
+              title="Deixa a tela mais limpa e com texto maior para narrar na mesa"
+            >
+              <Eye size={14} /> {gmState.narrationMode ? "Sair da narração" : "Modo narração"}
+            </button>
+          </div>
+        </div>
+
+        {recentLocations.length > 0 && (
+          <div className="gm-recent-places-row">
+            <span>Lugares recentes:</span>
+            {recentLocations.slice(0, 6).map((loc) => (
+              <button
+                key={loc.id}
+                type="button"
+                className="gm-recent-chip"
+                onClick={() => void handleSelectRootOrJumpLocation(loc.id)}
+              >
+                {loc.name}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="gm-situation-row">
+          <input
+            className="text-input gm-situation-input"
+            value={situationDraft}
+            onChange={(e) => handleSituationTextChange(e.target.value)}
+            onBlur={() => void patchGmState({ situationText: situationDraft })}
+            placeholder="Situação atual (ex.: Noite chuvosa, guardas em alerta na taverna, grupo sem suprimentos...)"
+          />
+          <div className="gm-tags-strip">
+            {GM_SITUATION_TAG_PRESETS.map((tag) => {
+              const active = gmState.situationTags.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  className={`gm-tag-pill ${active ? "is-active" : ""}`}
+                  onClick={() => void handleToggleSituationTag(tag)}
+                >
+                  {tag}
+                </button>
+              );
+            })}
+            {gmState.situationTags
+              .filter(
+                (t) =>
+                  !(GM_SITUATION_TAG_PRESETS as readonly string[]).includes(t)
+              )
+              .map((customTag) => (
+                <button
+                  key={customTag}
+                  type="button"
+                  className="gm-tag-pill is-active"
+                  onClick={() => void handleToggleSituationTag(customTag)}
+                >
+                  {customTag} <X size={11} />
+                </button>
+              ))}
+            {!gmState.narrationMode && (
+              <div className="gm-custom-tag-inline">
+                <input
+                  className="text-input"
+                  placeholder="+ tag..."
+                  value={customTagDraft}
+                  onChange={(e) => setCustomTagDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleAddCustomTag();
+                    }
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Área modular configurável */}
+      <div className="gm-panels-grid">
+        {orderedPanels.map((panelId, index) => {
+          const isWide = gmState.panelSizes[panelId] === "wide";
+          return (
+            <section
+              key={panelId}
+              className={`panel-card gm-panel-card ${isWide ? "is-wide" : "is-normal"} ${
+                draggedPanelId === panelId ? "is-dragging" : ""
+              }`}
+              onDragOver={(e) => {
+                if (draggedPanelId && draggedPanelId !== panelId) {
+                  e.preventDefault();
+                }
+              }}
+              onDrop={() => {
+                if (draggedPanelId) {
+                  void handleDropPanel(panelId);
+                }
+              }}
+            >
+              <header className="gm-panel-header">
+                <div
+                  className="gm-panel-title"
+                  draggable={!gmState.narrationMode}
+                  onDragStart={() => setDraggedPanelId(panelId)}
+                  onDragEnd={() => setDraggedPanelId(null)}
+                >
+                  {!gmState.narrationMode && (
+                    <GripVertical
+                      size={15}
+                      className="gm-drag-handle"
+                      aria-label="Arrastar para reorganizar"
+                    />
+                  )}
+                  <h3>{GM_PANEL_LABELS[panelId]}</h3>
+                </div>
+
+                {!gmState.narrationMode && (
+                  <div className="gm-panel-controls">
+                    <button
+                      type="button"
+                      className="icon-button"
+                      disabled={index === 0}
+                      onClick={() => void handleMovePanel(panelId, -1)}
+                      title="Mover painel para cima / esquerda"
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      disabled={index === orderedPanels.length - 1}
+                      onClick={() => void handleMovePanel(panelId, 1)}
+                      title="Mover painel para baixo / direita"
+                    >
+                      <ArrowDown size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      onClick={() => void handleTogglePanelSize(panelId)}
+                      title={isWide ? "Reduzir para largura normal" : "Expandir largura do painel"}
+                    >
+                      {isWide ? <Square size={13} /> : <Columns2 size={13} />}
+                    </button>
+                  </div>
+                )}
+              </header>
+
+              {renderPanelContent(panelId)}
+            </section>
+          );
+        })}
+      </div>
+
+      {/* Painel lateral de entidade sem sair do Escudo */}
+      {openEntity && (
+        <div
+          className="gm-side-drawer-overlay"
+          onClick={() => setOpenEntityId(null)}
+        >
+          <div
+            className="gm-side-drawer-shell"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <EntityDetailDrawer
+              worldId={worldId}
+              entity={openEntity}
+              allEntities={entities}
+              relations={relations}
+              onClose={() => setOpenEntityId(null)}
+              onSelectEntity={(nextId) => setOpenEntityId(nextId)}
+              onDataChanged={loadAll}
+              onRequestDelete={handleRequestDeleteEntity}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Modal lateral/completo da Ficha de Personagem sem sair do Escudo */}
+      {openSheet && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setOpenSheetId(null)}
+        >
+          <div
+            className="modal-panel is-fixed-shell gm-sheet-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header-sticky">
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <FileText size={18} />
+                <strong>Ficha completa — {openSheet.name}</strong>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setOpenSheetId(null)}
+                aria-label="Voltar ao Escudo"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="modal-body-scroll">
+              <SheetEditor
+                worldId={worldId}
+                sheet={openSheet}
+                allEntities={entities}
+                onBack={() => setOpenSheetId(null)}
+                onSheetUpdated={(next) => {
+                  setSheets((prev) => prev.map((s) => (s.id === next.id ? next : s)));
+                }}
+                onWorldDataChanged={loadAll}
+                onTemplateSaved={async () => {
+                  flashNotice("Template de ficha salvo.");
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showLocationMapModal && (
+        <GmLocationMapModal
+          maps={maps}
+          entities={entities}
+          currentLocationIds={gmState.locationEntityIds}
+          onSelectEntityLocation={handleSelectRootOrJumpLocation}
+          onClose={() => setShowLocationMapModal(false)}
+        />
+      )}
+
+      {showQuickSearch && (
+        <GmQuickSearchModal
+          entities={entities}
+          sheets={sheets}
+          onOpenEntity={(entityId) => setOpenEntityId(entityId)}
+          onSetLocation={handleSelectRootOrJumpLocation}
+          onOpenSheet={(sheetId) => setOpenSheetId(sheetId)}
+          onPinSheet={handlePinSheet}
+          onClose={() => setShowQuickSearch(false)}
+        />
+      )}
+
+      {showQuickCreatureModal && (
+        <QuickCreatureModal
+          templates={quickTemplates}
+          existingNames={gmState.quickCreatures.map((c) => c.name)}
+          editingCreature={editingCreature}
+          onClose={() => {
+            setShowQuickCreatureModal(false);
+            setEditingCreature(null);
+          }}
+          onCreateCreatures={handleCreateQuickCreatures}
+          onUpdateCreature={handleUpdateQuickCreature}
+          onSaveTemplate={handleSaveQuickTemplate}
+          onDeleteTemplate={async (tplId) => requestDeleteQuickTemplate(tplId)}
+        />
+      )}
+
+      {confirmDialog && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setConfirmDialog(null)}
+        >
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <h2 style={{ margin: "0 0 8px", fontSize: "1.15rem" }}>{confirmDialog.title}</h2>
+            <p className="field-help" style={{ marginBottom: 16 }}>
+              {confirmDialog.message}
+            </p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => setConfirmDialog(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="danger-button"
+                onClick={async () => {
+                  const action = confirmDialog.onConfirm;
+                  setConfirmDialog(null);
+                  await action();
+                }}
+              >
+                {confirmDialog.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {undoToast && (
+        <div className="undo-toast" role="status">
+          <span>{undoToast.label}</span>
+          <button
+            type="button"
+            className="primary-button gm-mini-btn"
+            onClick={async () => {
+              const fn = undoToast.onUndo;
+              setUndoToast(null);
+              await fn();
+            }}
+          >
+            <RotateCcw size={14} /> Desfazer
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => setUndoToast(null)}
+            aria-label="Dispensar"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}

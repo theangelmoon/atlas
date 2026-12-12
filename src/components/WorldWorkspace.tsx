@@ -15,6 +15,7 @@ import { compressCoverImage } from "./CreateWorldModal";
 import { DiceRollerPanel } from "./DiceRollerPanel";
 import { EntitiesDirectory } from "./EntitiesDirectory";
 import { EntityCollectionTab } from "./EntityCollectionTab";
+import { GmScreenTab } from "./GmScreenTab";
 import { MapTab } from "./MapTab";
 import { SheetsTab } from "./SheetsTab";
 import { ThemeSlider } from "./ThemeSlider";
@@ -362,10 +363,10 @@ export function WorldWorkspace({
                 </div>
 
                 <div className="stage-callout">
-                  <strong className="accent-link-text">Etapa 5 concluída:</strong> agora você já
-                  pode criar e personalizar <strong>Fichas de personagem</strong> (com D&D 5e SRD 5.1,
-                  campos calculados, rolagem integrada e aba História ligada ao mundo). Na{" "}
-                  <strong>Etapa 6</strong>, chega o <strong>Escudo do Mestre</strong>!
+                  <strong className="accent-link-text">Etapa 6 concluída:</strong> o{" "}
+                  <strong>Escudo do Mestre</strong> já está pronto com localização em tempo real,
+                  atalhos de personagens com PV sincronizado, fichas rápidas de monstros, iniciativa e
+                  modo narração. Na <strong>Etapa 7</strong>, chega a aba <strong>Radar</strong>!
                 </div>
               </section>
             </div>
@@ -426,6 +427,8 @@ export function WorldWorkspace({
           />
         ) : activeTab === "fichas" ? (
           <SheetsTab worldId={world.id} onEntitiesCountChange={setEntityCount} />
+        ) : activeTab === "escudo" ? (
+          <GmScreenTab worldId={world.id} onEntitiesCountChange={setEntityCount} />
         ) : activeTab === "dados" ? (
           <section className="panel-card">
             <div style={{ marginBottom: 18 }}>

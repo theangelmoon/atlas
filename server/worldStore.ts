@@ -11,6 +11,24 @@ import type {
   WorldRepository,
 } from "../shared/repository.js";
 import {
+  BUILT_IN_QUICK_CREATURE_TEMPLATES,
+  createDefaultGmScreenState,
+  formatQuickCreatureAsEntityNotes,
+  formatQuickCreatureAsEntitySummary,
+  normalizePanelOrder,
+  normalizePanelSizes,
+  type CreateQuickCreatureTemplateInput,
+  type GmScreenState,
+  type InitiativeEntry,
+  type PromoteQuickCreatureInput,
+  type PromoteQuickCreatureResult,
+  type QuickCreature,
+  type QuickCreatureAttack,
+  type QuickCreatureAttributes,
+  type QuickCreatureTemplate,
+  type UpdateGmScreenInput,
+} from "../shared/gmScreen.js";
+import {
   createDnd5eTemplate,
   getBuiltInSheetTemplates,
   instantiateSheetFromTemplate,
@@ -134,6 +152,39 @@ interface SheetTemplateRow {
   system_name: string;
   sections_json: string;
   story_sections_json: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface GmScreenRow {
+  id: string;
+  location_entity_ids_json: string;
+  recent_location_entity_ids_json: string;
+  situation_text: string;
+  situation_tags_json: string;
+  pinned_sheet_ids_json: string;
+  sheet_conditions_json: string;
+  quick_creatures_json: string;
+  initiative_round: number;
+  initiative_active_index: number;
+  initiative_entries_json: string;
+  quick_notes: string;
+  panel_order_json: string;
+  panel_sizes_json: string;
+  narration_mode: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface QuickCreatureTemplateRow {
+  id: string;
+  name: string;
+  description: string;
+  hp_max: number;
+  ac: number;
+  attributes_json: string;
+  attacks_json: string;
+  notes: string;
   created_at: string;
   updated_at: string;
 }
@@ -323,6 +374,39 @@ function initAndMigrateSchema(db: DatabaseSync): void {
       system_name TEXT NOT NULL DEFAULT 'Personalizado',
       sections_json TEXT NOT NULL,
       story_sections_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS gm_screen_state (
+      id TEXT PRIMARY KEY,
+      location_entity_ids_json TEXT NOT NULL DEFAULT '[]',
+      recent_location_entity_ids_json TEXT NOT NULL DEFAULT '[]',
+      situation_text TEXT NOT NULL DEFAULT '',
+      situation_tags_json TEXT NOT NULL DEFAULT '[]',
+      pinned_sheet_ids_json TEXT NOT NULL DEFAULT '[]',
+      sheet_conditions_json TEXT NOT NULL DEFAULT '{}',
+      quick_creatures_json TEXT NOT NULL DEFAULT '[]',
+      initiative_round INTEGER NOT NULL DEFAULT 1,
+      initiative_active_index INTEGER NOT NULL DEFAULT 0,
+      initiative_entries_json TEXT NOT NULL DEFAULT '[]',
+      quick_notes TEXT NOT NULL DEFAULT '',
+      panel_order_json TEXT NOT NULL DEFAULT '[]',
+      panel_sizes_json TEXT NOT NULL DEFAULT '{}',
+      narration_mode INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS quick_creature_templates (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      hp_max INTEGER NOT NULL DEFAULT 10,
+      ac INTEGER NOT NULL DEFAULT 10,
+      attributes_json TEXT NOT NULL DEFAULT '{}',
+      attacks_json TEXT NOT NULL DEFAULT '[]',
+      notes TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -704,6 +788,245 @@ function mapTemplateRow(row: SheetTemplateRow): SheetTemplate {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function parseJsonSafe<T>(raw: string, fallback: T): T {
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function normalizeQuickCreatureAttributes(raw: Partial<QuickCreatureAttributes> | undefined): QuickCreatureAttributes {
+  const num = (val: unknown) =>
+    typeof val === "number" && Number.isFinite(val) ? Math.max(1, Math.min(30, Math.trunc(val))) : 10;
+  return {
+    for: num(raw?.for),
+    des: num(raw?.des),
+    con: num(raw?.con),
+    int: num(raw?.int),
+    sab: num(raw?.sab),
+    car: num(raw?.car),
+  };
+}
+
+function normalizeQuickCreatureAttacks(raw: unknown): QuickCreatureAttack[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const rec = (item && typeof item === "object" ? item : {}) as Partial<QuickCreatureAttack>;
+    return {
+      id: typeof rec.id === "string" && UUID_RE.test(rec.id) ? rec.id : crypto.randomUUID(),
+      name: typeof rec.name === "string" && rec.name.trim() ? rec.name.trim() : "Ataque",
+      attackBonus:
+        typeof rec.attackBonus === "number" && Number.isFinite(rec.attackBonus)
+          ? Math.trunc(rec.attackBonus)
+          : 0,
+      damageExpr:
+        typeof rec.damageExpr === "string" && rec.damageExpr.trim() ? rec.damageExpr.trim() : "1d6",
+    };
+  });
+}
+
+function normalizeQuickCreatures(raw: unknown): QuickCreature[] {
+  if (!Array.isArray(raw)) return [];
+  const now = new Date().toISOString();
+  return raw.map((item) => {
+    const rec = (item && typeof item === "object" ? item : {}) as Partial<QuickCreature>;
+    const hpMax =
+      typeof rec.hpMax === "number" && Number.isFinite(rec.hpMax)
+        ? Math.max(1, Math.trunc(rec.hpMax))
+        : 10;
+    const hpCurrent =
+      typeof rec.hpCurrent === "number" && Number.isFinite(rec.hpCurrent)
+        ? Math.max(0, Math.trunc(rec.hpCurrent))
+        : hpMax;
+    const ac =
+      typeof rec.ac === "number" && Number.isFinite(rec.ac) ? Math.max(0, Math.trunc(rec.ac)) : 10;
+
+    return {
+      id: typeof rec.id === "string" && UUID_RE.test(rec.id) ? rec.id : crypto.randomUUID(),
+      name: typeof rec.name === "string" && rec.name.trim() ? rec.name.trim() : "Criatura",
+      hpCurrent,
+      hpMax,
+      ac,
+      attributes: normalizeQuickCreatureAttributes(rec.attributes),
+      attacks: normalizeQuickCreatureAttacks(rec.attacks),
+      notes: typeof rec.notes === "string" ? rec.notes : "",
+      conditions: Array.isArray(rec.conditions)
+        ? rec.conditions.filter((c): c is string => typeof c === "string" && Boolean(c.trim()))
+        : [],
+      linkedEntityId:
+        typeof rec.linkedEntityId === "string" && UUID_RE.test(rec.linkedEntityId)
+          ? rec.linkedEntityId
+          : null,
+      createdAt: typeof rec.createdAt === "string" && rec.createdAt ? rec.createdAt : now,
+      updatedAt: typeof rec.updatedAt === "string" && rec.updatedAt ? rec.updatedAt : now,
+    };
+  });
+}
+
+function mapQuickCreatureTemplateRow(row: QuickCreatureTemplateRow): QuickCreatureTemplate {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description ?? "",
+    hpMax: Math.max(1, Number(row.hp_max) || 10),
+    ac: Math.max(0, Number(row.ac) || 10),
+    attributes: normalizeQuickCreatureAttributes(
+      parseJsonSafe<Partial<QuickCreatureAttributes>>(row.attributes_json, {})
+    ),
+    attacks: normalizeQuickCreatureAttacks(parseJsonSafe<unknown[]>(row.attacks_json, [])),
+    notes: row.notes ?? "",
+    isBuiltIn: false,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapGmScreenRow(db: DatabaseSync, worldId: string, row: GmScreenRow): GmScreenState {
+  const existingEntityIds = new Set(
+    (db.prepare(`SELECT id FROM entities`).all() as Array<{ id: string }>).map((r) => r.id)
+  );
+  const existingSheetIds = new Set(
+    (db.prepare(`SELECT id FROM character_sheets`).all() as Array<{ id: string }>).map((r) => r.id)
+  );
+
+  const filterExistingStrings = (arr: unknown, validSet: Set<string>): string[] => {
+    if (!Array.isArray(arr)) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of arr) {
+      if (typeof item === "string" && validSet.has(item) && !seen.has(item)) {
+        seen.add(item);
+        out.push(item);
+      }
+    }
+    return out;
+  };
+
+  const rawSheetConditions = parseJsonSafe<Record<string, unknown>>(row.sheet_conditions_json, {});
+  const sheetConditions: Record<string, string[]> = {};
+  for (const [sheetId, conds] of Object.entries(rawSheetConditions)) {
+    if (existingSheetIds.has(sheetId) && Array.isArray(conds)) {
+      const cleaned = conds.filter((c): c is string => typeof c === "string" && Boolean(c.trim()));
+      if (cleaned.length > 0) {
+        sheetConditions[sheetId] = cleaned;
+      }
+    }
+  }
+
+  const rawInitiativeEntries = parseJsonSafe<unknown[]>(row.initiative_entries_json, []);
+  const initiativeEntries: InitiativeEntry[] = Array.isArray(rawInitiativeEntries)
+    ? rawInitiativeEntries.map((item) => {
+        const rec = (item && typeof item === "object" ? item : {}) as Partial<InitiativeEntry>;
+        const kind =
+          rec.kind === "sheet" || rec.kind === "creature" || rec.kind === "custom"
+            ? rec.kind
+            : "custom";
+        return {
+          id: typeof rec.id === "string" && UUID_RE.test(rec.id) ? rec.id : crypto.randomUUID(),
+          name: typeof rec.name === "string" && rec.name.trim() ? rec.name.trim() : "Participante",
+          initiative:
+            typeof rec.initiative === "number" && Number.isFinite(rec.initiative)
+              ? Math.trunc(rec.initiative)
+              : 0,
+          kind,
+          refId: typeof rec.refId === "string" && rec.refId ? rec.refId : null,
+        };
+      })
+    : [];
+
+  const round = Math.max(1, Math.trunc(Number(row.initiative_round) || 1));
+  const rawIdx = Math.max(0, Math.trunc(Number(row.initiative_active_index) || 0));
+  const activeIndex = initiativeEntries.length > 0 ? Math.min(rawIdx, initiativeEntries.length - 1) : 0;
+
+  return {
+    id: row.id,
+    worldId,
+    locationEntityIds: filterExistingStrings(
+      parseJsonSafe<unknown[]>(row.location_entity_ids_json, []),
+      existingEntityIds
+    ),
+    recentLocationEntityIds: filterExistingStrings(
+      parseJsonSafe<unknown[]>(row.recent_location_entity_ids_json, []),
+      existingEntityIds
+    ),
+    situationText: row.situation_text ?? "",
+    situationTags: parseJsonSafe<unknown[]>(row.situation_tags_json, []).filter(
+      (t): t is string => typeof t === "string" && Boolean(t.trim())
+    ),
+    pinnedSheetIds: filterExistingStrings(
+      parseJsonSafe<unknown[]>(row.pinned_sheet_ids_json, []),
+      existingSheetIds
+    ),
+    sheetConditions,
+    quickCreatures: normalizeQuickCreatures(
+      parseJsonSafe<unknown[]>(row.quick_creatures_json, [])
+    ).map((creature) => ({
+      ...creature,
+      linkedEntityId:
+        creature.linkedEntityId && existingEntityIds.has(creature.linkedEntityId)
+          ? creature.linkedEntityId
+          : null,
+    })),
+    initiativeRound: round,
+    initiativeActiveIndex: activeIndex,
+    initiativeEntries,
+    quickNotes: row.quick_notes ?? "",
+    panelOrder: normalizePanelOrder(parseJsonSafe<unknown[]>(row.panel_order_json, [])),
+    panelSizes: normalizePanelSizes(parseJsonSafe<Record<string, unknown>>(row.panel_sizes_json, {})),
+    narrationMode: Boolean(row.narration_mode),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function ensureGmScreenState(db: DatabaseSync, worldId: string): GmScreenState {
+  const existing = db
+    .prepare(
+      `SELECT id, location_entity_ids_json, recent_location_entity_ids_json, situation_text,
+              situation_tags_json, pinned_sheet_ids_json, sheet_conditions_json, quick_creatures_json,
+              initiative_round, initiative_active_index, initiative_entries_json, quick_notes,
+              panel_order_json, panel_sizes_json, narration_mode, created_at, updated_at
+       FROM gm_screen_state
+       LIMIT 1`
+    )
+    .get() as unknown as GmScreenRow | undefined;
+
+  if (existing) {
+    return mapGmScreenRow(db, worldId, existing);
+  }
+
+  const now = new Date().toISOString();
+  const initial = createDefaultGmScreenState(worldId, now);
+  db.prepare(
+    `INSERT INTO gm_screen_state (
+       id, location_entity_ids_json, recent_location_entity_ids_json, situation_text,
+       situation_tags_json, pinned_sheet_ids_json, sheet_conditions_json, quick_creatures_json,
+       initiative_round, initiative_active_index, initiative_entries_json, quick_notes,
+       panel_order_json, panel_sizes_json, narration_mode, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    initial.id,
+    JSON.stringify(initial.locationEntityIds),
+    JSON.stringify(initial.recentLocationEntityIds),
+    initial.situationText,
+    JSON.stringify(initial.situationTags),
+    JSON.stringify(initial.pinnedSheetIds),
+    JSON.stringify(initial.sheetConditions),
+    JSON.stringify(initial.quickCreatures),
+    initial.initiativeRound,
+    initial.initiativeActiveIndex,
+    JSON.stringify(initial.initiativeEntries),
+    initial.quickNotes,
+    JSON.stringify(initial.panelOrder),
+    JSON.stringify(initial.panelSizes),
+    initial.narrationMode ? 1 : 0,
+    initial.createdAt,
+    initial.updatedAt
+  );
+  return initial;
 }
 
 function syncSheetToLinkedEntity(
@@ -1952,6 +2275,257 @@ export class SqliteWorldRepository implements WorldRepository {
     return withWorldDb(filePath, (db) => {
       const info = db.prepare(`DELETE FROM sheet_templates WHERE id = ?`).run(safeTplId);
       return Number(info.changes) > 0;
+    });
+  }
+
+  async getGmScreenState(worldId: string): Promise<GmScreenState> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => ensureGmScreenState(db, worldId));
+  }
+
+  async updateGmScreenState(worldId: string, input: UpdateGmScreenInput): Promise<GmScreenState> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const current = ensureGmScreenState(db, worldId);
+      const now = new Date().toISOString();
+
+      const next: GmScreenState = {
+        ...current,
+        locationEntityIds:
+          input.locationEntityIds !== undefined ? input.locationEntityIds : current.locationEntityIds,
+        recentLocationEntityIds:
+          input.recentLocationEntityIds !== undefined
+            ? input.recentLocationEntityIds.slice(0, 12)
+            : current.recentLocationEntityIds,
+        situationText:
+          input.situationText !== undefined ? input.situationText : current.situationText,
+        situationTags:
+          input.situationTags !== undefined ? input.situationTags : current.situationTags,
+        pinnedSheetIds:
+          input.pinnedSheetIds !== undefined ? input.pinnedSheetIds : current.pinnedSheetIds,
+        sheetConditions:
+          input.sheetConditions !== undefined ? input.sheetConditions : current.sheetConditions,
+        quickCreatures:
+          input.quickCreatures !== undefined
+            ? normalizeQuickCreatures(input.quickCreatures)
+            : current.quickCreatures,
+        initiativeRound:
+          input.initiativeRound !== undefined
+            ? Math.max(1, Math.trunc(input.initiativeRound))
+            : current.initiativeRound,
+        initiativeActiveIndex:
+          input.initiativeActiveIndex !== undefined
+            ? Math.max(0, Math.trunc(input.initiativeActiveIndex))
+            : current.initiativeActiveIndex,
+        initiativeEntries:
+          input.initiativeEntries !== undefined
+            ? input.initiativeEntries
+            : current.initiativeEntries,
+        quickNotes: input.quickNotes !== undefined ? input.quickNotes : current.quickNotes,
+        panelOrder:
+          input.panelOrder !== undefined
+            ? normalizePanelOrder(input.panelOrder)
+            : current.panelOrder,
+        panelSizes:
+          input.panelSizes !== undefined
+            ? normalizePanelSizes(input.panelSizes)
+            : current.panelSizes,
+        narrationMode:
+          input.narrationMode !== undefined ? Boolean(input.narrationMode) : current.narrationMode,
+        updatedAt: now,
+      };
+
+      db.prepare(
+        `UPDATE gm_screen_state SET
+           location_entity_ids_json = ?,
+           recent_location_entity_ids_json = ?,
+           situation_text = ?,
+           situation_tags_json = ?,
+           pinned_sheet_ids_json = ?,
+           sheet_conditions_json = ?,
+           quick_creatures_json = ?,
+           initiative_round = ?,
+           initiative_active_index = ?,
+           initiative_entries_json = ?,
+           quick_notes = ?,
+           panel_order_json = ?,
+           panel_sizes_json = ?,
+           narration_mode = ?,
+           updated_at = ?
+         WHERE id = ?`
+      ).run(
+        JSON.stringify(next.locationEntityIds),
+        JSON.stringify(next.recentLocationEntityIds),
+        next.situationText,
+        JSON.stringify(next.situationTags),
+        JSON.stringify(next.pinnedSheetIds),
+        JSON.stringify(next.sheetConditions),
+        JSON.stringify(next.quickCreatures),
+        next.initiativeRound,
+        next.initiativeActiveIndex,
+        JSON.stringify(next.initiativeEntries),
+        next.quickNotes,
+        JSON.stringify(next.panelOrder),
+        JSON.stringify(next.panelSizes),
+        next.narrationMode ? 1 : 0,
+        now,
+        current.id
+      );
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      return ensureGmScreenState(db, worldId);
+    });
+  }
+
+  async listQuickCreatureTemplates(worldId: string): Promise<QuickCreatureTemplate[]> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const rows = db
+        .prepare(
+          `SELECT id, name, description, hp_max, ac, attributes_json, attacks_json, notes, created_at, updated_at
+           FROM quick_creature_templates
+           ORDER BY created_at DESC`
+        )
+        .all() as unknown as QuickCreatureTemplateRow[];
+      return [...BUILT_IN_QUICK_CREATURE_TEMPLATES, ...rows.map(mapQuickCreatureTemplateRow)];
+    });
+  }
+
+  async createQuickCreatureTemplate(
+    worldId: string,
+    input: CreateQuickCreatureTemplateInput
+  ): Promise<QuickCreatureTemplate> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const trimmedName = input.name.trim();
+    if (!trimmedName) {
+      throw new Error("Dê um nome ao modelo rápido.");
+    }
+
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const hpMax = Math.max(1, Math.trunc(Number(input.hpMax) || 10));
+    const ac = Math.max(0, Math.trunc(Number(input.ac) || 10));
+    const attrs = normalizeQuickCreatureAttributes(input.attributes);
+    const attacks = normalizeQuickCreatureAttacks(input.attacks);
+
+    return withWorldDb(filePath, (db) => {
+      db.prepare(
+        `INSERT INTO quick_creature_templates (
+           id, name, description, hp_max, ac, attributes_json, attacks_json, notes, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        id,
+        trimmedName,
+        (input.description ?? "").trim(),
+        hpMax,
+        ac,
+        JSON.stringify(attrs),
+        JSON.stringify(attacks),
+        (input.notes ?? "").trim(),
+        now,
+        now
+      );
+
+      const row = db
+        .prepare(
+          `SELECT id, name, description, hp_max, ac, attributes_json, attacks_json, notes, created_at, updated_at
+           FROM quick_creature_templates WHERE id = ?`
+        )
+        .get(id) as unknown as QuickCreatureTemplateRow;
+      return mapQuickCreatureTemplateRow(row);
+    });
+  }
+
+  async deleteQuickCreatureTemplate(worldId: string, templateId: string): Promise<boolean> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      return false;
+    }
+    const safeId = assertValidUuid(templateId, "modelo rápido");
+
+    return withWorldDb(filePath, (db) => {
+      const info = db.prepare(`DELETE FROM quick_creature_templates WHERE id = ?`).run(safeId);
+      return Number(info.changes) > 0;
+    });
+  }
+
+  async promoteQuickCreatureToEntity(
+    worldId: string,
+    input: PromoteQuickCreatureInput
+  ): Promise<PromoteQuickCreatureResult> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const safeCreatureId = assertValidUuid(input.creatureId, "ficha rápida");
+    const targetType = normalizeEntityType(input.entityType ?? "personagem");
+
+    return withWorldDb(filePath, (db) => {
+      const current = ensureGmScreenState(db, worldId);
+      const target = current.quickCreatures.find((c) => c.id === safeCreatureId);
+      if (!target) {
+        throw new Error("Ficha rápida não encontrada no Escudo do Mestre.");
+      }
+
+      if (target.linkedEntityId) {
+        const existingEntity = readEntityById(db, worldId, target.linkedEntityId);
+        if (existingEntity) {
+          return { entity: existingEntity, gmScreen: current };
+        }
+      }
+
+      const entityId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const summary = formatQuickCreatureAsEntitySummary(target);
+      const notes = formatQuickCreatureAsEntityNotes(target);
+      const dataObj: Record<string, string> = {
+        papel: "Figurante / Criatura",
+        notes,
+        combate: `PV ${target.hpMax} · CA ${target.ac}`,
+      };
+
+      db.prepare(
+        `INSERT INTO entities (id, type, name, summary, image_asset_id, data_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, NULL, ?, ?, ?)`
+      ).run(entityId, targetType, target.name, summary, JSON.stringify(dataObj), now, now);
+
+      syncMentionRelations(db, entityId, summary, dataObj);
+
+      const updatedCreatures = current.quickCreatures.map((c) =>
+        c.id === safeCreatureId ? { ...c, linkedEntityId: entityId, updatedAt: now } : c
+      );
+
+      db.prepare(
+        `UPDATE gm_screen_state SET quick_creatures_json = ?, updated_at = ? WHERE id = ?`
+      ).run(JSON.stringify(updatedCreatures), now, current.id);
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+
+      const createdEntity = readEntityById(db, worldId, entityId);
+      if (!createdEntity) {
+        throw new Error("Erro ao salvar entidade no mundo.");
+      }
+
+      return {
+        entity: createdEntity,
+        gmScreen: ensureGmScreenState(db, worldId),
+      };
     });
   }
 }

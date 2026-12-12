@@ -435,6 +435,77 @@ export async function createAtlasServer(repositoryOrDir?: WorldRepository | stri
     }
   });
 
+  // Escudo do Mestre (GM Screen)
+  app.get("/api/worlds/:id/gm-screen", async (req, res) => {
+    try {
+      const state = await repo.getGmScreenState(req.params.id);
+      res.json(state);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao carregar Escudo do Mestre.",
+      });
+    }
+  });
+
+  app.patch("/api/worlds/:id/gm-screen", async (req, res) => {
+    try {
+      const updated = await repo.updateGmScreenState(req.params.id, req.body ?? {});
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao salvar Escudo do Mestre.",
+      });
+    }
+  });
+
+  app.get("/api/worlds/:id/quick-creature-templates", async (req, res) => {
+    try {
+      const templates = await repo.listQuickCreatureTemplates(req.params.id);
+      res.json({ templates });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao listar modelos rápidos.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/quick-creature-templates", async (req, res) => {
+    try {
+      const created = await repo.createQuickCreatureTemplate(req.params.id, req.body ?? {});
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao salvar modelo rápido.",
+      });
+    }
+  });
+
+  app.delete("/api/worlds/:id/quick-creature-templates/:templateId", async (req, res) => {
+    try {
+      const ok = await repo.deleteQuickCreatureTemplate(req.params.id, req.params.templateId);
+      if (!ok) {
+        res.status(404).json({ error: "Modelo rápido não encontrado." });
+        return;
+      }
+      res.json({ deleted: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao apagar modelo rápido.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/gm-screen/promote-creature", async (req, res) => {
+    try {
+      const result = await repo.promoteQuickCreatureToEntity(req.params.id, req.body ?? {});
+      res.status(201).json(result);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao salvar criatura no mundo.",
+      });
+    }
+  });
+
   if (isProduction) {
     const distDir = path.resolve(process.cwd(), "dist");
     app.use(express.static(distDir));

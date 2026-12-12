@@ -1,4 +1,12 @@
 import type {
+  CreateQuickCreatureTemplateInput,
+  GmScreenState,
+  PromoteQuickCreatureInput,
+  PromoteQuickCreatureResult,
+  QuickCreatureTemplate,
+  UpdateGmScreenInput,
+} from "./gmScreen.js";
+import type {
   CharacterSheet,
   DeletedSheetSnapshot,
   SheetPortraitCrop,
@@ -104,4 +112,18 @@ export interface WorldRepository {
   listSheetTemplates(worldId: string): Promise<SheetTemplate[]>;
   createSheetTemplate(worldId: string, input: CreateSheetTemplateInput): Promise<SheetTemplate>;
   deleteSheetTemplate(worldId: string, templateId: string): Promise<boolean>;
+
+  // Escudo do Mestre (GM Screen)
+  getGmScreenState(worldId: string): Promise<GmScreenState>;
+  updateGmScreenState(worldId: string, input: UpdateGmScreenInput): Promise<GmScreenState>;
+  listQuickCreatureTemplates(worldId: string): Promise<QuickCreatureTemplate[]>;
+  createQuickCreatureTemplate(
+    worldId: string,
+    input: CreateQuickCreatureTemplateInput
+  ): Promise<QuickCreatureTemplate>;
+  deleteQuickCreatureTemplate(worldId: string, templateId: string): Promise<boolean>;
+  promoteQuickCreatureToEntity(
+    worldId: string,
+    input: PromoteQuickCreatureInput
+  ): Promise<PromoteQuickCreatureResult>;
 }
