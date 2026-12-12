@@ -14,7 +14,7 @@ import { DeleteWorldModal } from "./components/DeleteWorldModal";
 import { ThemeSlider } from "./components/ThemeSlider";
 import { WorldCard } from "./components/WorldCard";
 import { WorldWorkspace } from "./components/WorldWorkspace";
-import { applyThemeLevel, loadSavedThemeLevel, saveThemeLevel } from "./theme";
+import { applyThemeLevel, loadSavedThemeLevel, saveThemeLevel, type ThemeStep } from "./theme";
 import type { CreateWorldInput, UpdateWorldInput, WorldSummary } from "./types";
 
 function readWorldIdFromHash(): string | null {
@@ -32,7 +32,7 @@ export function App() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [worldToDelete, setWorldToDelete] = useState<WorldSummary | null>(null);
   const [undoDelete, setUndoDelete] = useState<{ id: string; name: string } | null>(null);
-  const [themeLevel, setThemeLevel] = useState<number>(() => loadSavedThemeLevel());
+  const [themeLevel, setThemeLevel] = useState<ThemeStep>(() => loadSavedThemeLevel());
 
   useEffect(() => {
     applyThemeLevel(themeLevel);

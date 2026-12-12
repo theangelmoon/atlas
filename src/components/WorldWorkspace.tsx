@@ -13,11 +13,12 @@ import {
 import { AtlasLogo } from "./AtlasLogo";
 import { compressCoverImage } from "./CreateWorldModal";
 import { ThemeSlider } from "./ThemeSlider";
+import type { ThemeStep } from "../theme";
 
 interface WorldWorkspaceProps {
   world: WorldSummary;
-  themeLevel: number;
-  onThemeChange: (next: number) => void;
+  themeLevel: ThemeStep;
+  onThemeChange: (next: ThemeStep) => void;
   onBack: () => void;
   onUpdate: (id: string, input: UpdateWorldInput) => Promise<WorldSummary>;
 }

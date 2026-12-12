@@ -325,6 +325,8 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 
 ### Decisões tomadas
 
+- **Ponto de parada (11 de dezembro de 2026):** estamos no fechamento da Etapa 1 e prontos para começar a Etapa 2. Está pronto: estrutura TypeScript + React + Vite + Express, criação e abertura de projetos, arquivos SQLite próprios com UUID e datas, três tipos de projeto, abas configuráveis, identidade visual da Atlas, salvamento automático, exclusão com desfazer e migração básica de projetos antigos. Está pendente apenas fechar de forma definitiva a implementação do tema; atualmente há alterações locais que mudaram o slider contínuo para três posições, enquanto o documento e o último commit registram o seletor contínuo. Falta confirmar a escolha do tema, ajustar o texto e a implementação para uma versão única, validar a compilação e o uso no app e então fazer o commit e fechar a Etapa 1. Depois disso, a próxima etapa é o Rolador de dados da Etapa 2.
+
 - **Etapa 1 (Estrutura, projetos por tipo, SQLite, identidade visual e preparação 14.1):**
   - Projeto em TypeScript + React + Vite com servidor local Express e SQLite nativo (`node:sqlite`), além do atalho `abrir-atlas.bat`.
   - **Camada compartilhada e isolamento de dados (14.1):** os tipos e regras dos projetos ficam em `shared/`, separados da interface (`src/`) e do banco (`server/`). O acesso ao banco segue o contrato `WorldRepository` (`shared/repository.ts`), implementado hoje pelo SQLite local (`SqliteWorldRepository`).
