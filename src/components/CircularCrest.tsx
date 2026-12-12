@@ -37,7 +37,6 @@ export function CircularCrest({
     };
   }, [imageSrc]);
 
-  const radius = size / 2;
   const baseScale = size / Math.max(naturalSize.w, naturalSize.h);
   const drawW = naturalSize.w * baseScale * scale;
   const drawH = naturalSize.h * baseScale * scale;
@@ -60,8 +59,9 @@ export function CircularCrest({
           style={{
             width: `${drawW}px`,
             height: `${drawH}px`,
-            left: `${radius + offsetX * radius - drawW / 2}px`,
-            top: `${radius + offsetY * radius - drawH / 2}px`,
+            left: `calc(50% + ${offsetX * 50}%)`,
+            top: `calc(50% + ${offsetY * 50}%)`,
+            transform: "translate(-50%, -50%)",
           }}
         />
       ) : (
@@ -69,6 +69,7 @@ export function CircularCrest({
           {fallbackText.slice(0, 2).toUpperCase()}
         </span>
       )}
+      <span className="circle-ring-overlay" aria-hidden="true" />
     </div>
   );
 }

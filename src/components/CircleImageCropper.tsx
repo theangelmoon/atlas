@@ -156,13 +156,15 @@ export function CircleImageCropper({
             style={{
               width: `${drawW}px`,
               height: `${drawH}px`,
-              left: `${PREVIEW_RADIUS + value.x * PREVIEW_RADIUS - drawW / 2}px`,
-              top: `${PREVIEW_RADIUS + value.y * PREVIEW_RADIUS - drawH / 2}px`,
+              left: `calc(50% + ${value.x * 50}%)`,
+              top: `calc(50% + ${value.y * 50}%)`,
+              transform: "translate(-50%, -50%)",
             }}
           />
 
           {snapState.x ? <span className="crop-guide-v" /> : null}
           {snapState.y ? <span className="crop-guide-h" /> : null}
+          <span className="circle-ring-overlay" aria-hidden="true" />
         </div>
       </div>
 
