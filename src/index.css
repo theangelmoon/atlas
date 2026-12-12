@@ -1487,3 +1487,155 @@ code {
   border-color: var(--secondary-tone);
   box-shadow: 0 0 0 2px var(--accent);
 }
+
+.map-name-input {
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 1.02rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  min-width: 170px;
+  max-width: 240px;
+}
+
+.map-name-input:hover,
+.map-name-input:focus {
+  outline: none;
+  background: var(--bg-input);
+  border-color: var(--accent);
+}
+
+.btn.is-lock-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.pin-scale-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.pin-scale-presets {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.pin-scale-slider {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* Color Wheel Picker */
+.color-picker-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.color-wheel-toggle {
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  gap: 6px;
+}
+
+.color-wheel-toggle.is-open {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.color-preview-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.color-preview-swatch.is-large {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.color-wheel-panel {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.color-wheel-stage {
+  position: relative;
+  width: 148px;
+  height: 148px;
+  flex-shrink: 0;
+  touch-action: none;
+}
+
+.color-wheel-canvas {
+  display: block;
+  width: 148px;
+  height: 148px;
+  border-radius: 999px;
+  cursor: crosshair;
+}
+
+.color-wheel-dot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.65);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.color-wheel-controls {
+  flex: 1;
+  min-width: 118px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.color-sub-label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.color-brightness-slider {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.color-hex-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.color-hex-input {
+  padding: 6px 8px;
+  font-size: 0.85rem;
+  font-family: monospace;
+  text-transform: lowercase;
+}

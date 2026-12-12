@@ -73,6 +73,8 @@ interface MarkerRow {
   y: number;
   pin_type: string;
   color: string;
+  pin_scale: number;
+  locked: number;
   created_at: string;
   updated_at: string;
 }
@@ -144,6 +146,13 @@ function clampCoord(value: number): number {
     throw new Error("Coordenada do marcador inválida.");
   }
   return Math.max(0, Math.min(1, value));
+}
+
+function clampPinScale(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) {
+    return 1;
+  }
+  return Math.max(0.5, Math.min(2.5, Math.round(value * 100) / 100));
 }
 
 function parseDataUrl(dataUrl: string): { mimeType: string; base64: string } {
@@ -224,6 +233,8 @@ function initAndMigrateSchema(db: DatabaseSync): void {
       y REAL NOT NULL,
       pin_type TEXT NOT NULL DEFAULT 'cidade',
       color TEXT NOT NULL DEFAULT '#22a2e0',
+      pin_scale REAL NOT NULL DEFAULT 1.0,
+      locked INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       FOREIGN KEY (map_id) REFERENCES maps(id) ON DELETE CASCADE,
@@ -238,6 +249,14 @@ function initAndMigrateSchema(db: DatabaseSync): void {
   if (!hasColumn(db, "relations", "updated_at")) {
     db.exec(`ALTER TABLE relations ADD COLUMN updated_at TEXT NOT NULL DEFAULT '';`);
     db.exec(`UPDATE relations SET updated_at = created_at WHERE updated_at = '';`);
+  }
+
+  if (!hasColumn(db, "map_markers", "pin_scale")) {
+    db.exec(`ALTER TABLE map_markers ADD COLUMN pin_scale REAL NOT NULL DEFAULT 1.0;`);
+  }
+
+  if (!hasColumn(db, "map_markers", "locked")) {
+    db.exec(`ALTER TABLE map_markers ADD COLUMN locked INTEGER NOT NULL DEFAULT 0;`);
   }
 
   const row = db
@@ -324,6 +343,8 @@ function mapMarkerRow(db: DatabaseSync, row: MarkerRow): MapMarker {
     y: Number(row.y),
     pinType: normalizePinType(row.pin_type),
     color: row.color || "#22a2e0",
+    pinScale: clampPinScale(Number(row.pin_scale ?? 1)),
+    locked: Boolean(row.locked),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     entity,
@@ -333,7 +354,7 @@ function mapMarkerRow(db: DatabaseSync, row: MarkerRow): MapMarker {
 function readWorldMapRow(db: DatabaseSync, worldId: string, row: MapRow): WorldMap {
   const markerRows = db
     .prepare(
-      `SELECT id, map_id, entity_id, x, y, pin_type, color, created_at, updated_at
+      `SELECT id, map_id, entity_id, x, y, pin_type, color, pin_scale, locked, created_at, updated_at
        FROM map_markers
        WHERE map_id = ?
        ORDER BY created_at ASC`
@@ -872,6 +893,8 @@ export class SqliteWorldRepository implements WorldRepository {
     const color = typeof input.color === "string" && /^#[0-9a-f]{6}$/i.test(input.color)
       ? input.color
       : "#22a2e0";
+    const pinScale = clampPinScale(input.pinScale);
+    const locked = input.locked ? 1 : 0;
 
     return withWorldDb(filePath, (db) => {
       const mapExists = db.prepare(`SELECT id FROM maps WHERE id = ?`).get(safeMapId);
@@ -896,15 +919,15 @@ export class SqliteWorldRepository implements WorldRepository {
       const now = new Date().toISOString();
 
       db.prepare(
-        `INSERT INTO map_markers (id, map_id, entity_id, x, y, pin_type, color, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(markerId, safeMapId, entityId, x, y, pinType, color, now, now);
+        `INSERT INTO map_markers (id, map_id, entity_id, x, y, pin_type, color, pin_scale, locked, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(markerId, safeMapId, entityId, x, y, pinType, color, pinScale, locked, now, now);
 
       db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
 
       const row = db
         .prepare(
-          `SELECT id, map_id, entity_id, x, y, pin_type, color, created_at, updated_at
+          `SELECT id, map_id, entity_id, x, y, pin_type, color, pin_scale, locked, created_at, updated_at
            FROM map_markers WHERE id = ?`
         )
         .get(markerId) as unknown as MarkerRow;
@@ -926,10 +949,10 @@ export class SqliteWorldRepository implements WorldRepository {
     return withWorldDb(filePath, (db) => {
       const current = db
         .prepare(
-          `SELECT id, map_id, entity_id, x, y, pin_type, color, created_at, updated_at
+          `SELECT id, map_id, entity_id, x, y, pin_type, color, pin_scale, locked, created_at, updated_at
            FROM map_markers WHERE id = ?`
         )
-        .get(safeMarkerId) as MarkerRow | undefined;
+        .get(safeMarkerId) as unknown as MarkerRow | undefined;
 
       if (!current) {
         return null;
@@ -941,6 +964,9 @@ export class SqliteWorldRepository implements WorldRepository {
         input.pinType !== undefined ? normalizePinType(input.pinType) : normalizePinType(current.pin_type);
       const nextColor =
         input.color !== undefined && /^#[0-9a-f]{6}$/i.test(input.color) ? input.color : current.color;
+      const nextScale =
+        input.pinScale !== undefined ? clampPinScale(input.pinScale) : clampPinScale(Number(current.pin_scale ?? 1));
+      const nextLocked = input.locked !== undefined ? (input.locked ? 1 : 0) : current.locked;
 
       let nextEntityId = current.entity_id;
       if (input.entityId !== undefined) {
@@ -959,14 +985,14 @@ export class SqliteWorldRepository implements WorldRepository {
       const now = new Date().toISOString();
       db.prepare(
         `UPDATE map_markers
-         SET entity_id = ?, x = ?, y = ?, pin_type = ?, color = ?, updated_at = ?
+         SET entity_id = ?, x = ?, y = ?, pin_type = ?, color = ?, pin_scale = ?, locked = ?, updated_at = ?
          WHERE id = ?`
-      ).run(nextEntityId, nextX, nextY, nextPinType, nextColor, now, safeMarkerId);
+      ).run(nextEntityId, nextX, nextY, nextPinType, nextColor, nextScale, nextLocked, now, safeMarkerId);
 
       db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
       const updated = db
         .prepare(
-          `SELECT id, map_id, entity_id, x, y, pin_type, color, created_at, updated_at
+          `SELECT id, map_id, entity_id, x, y, pin_type, color, pin_scale, locked, created_at, updated_at
            FROM map_markers WHERE id = ?`
         )
         .get(safeMarkerId) as unknown as MarkerRow;

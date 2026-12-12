@@ -5,11 +5,13 @@ import {
   Check,
   Compass,
   ImagePlus,
+  Lock,
   MapPin,
   Maximize2,
   Plus,
   RotateCcw,
   Trash2,
+  Unlock,
   X,
   ZoomIn,
   ZoomOut,
@@ -27,7 +29,6 @@ import {
 } from "../api/worlds";
 import {
   ENTITY_TYPE_LABELS,
-  MARKER_COLORS,
   PIN_TYPE_LABELS,
   type CreateMarkerInput,
   type EntityType,
@@ -36,6 +37,7 @@ import {
   type WorldEntity,
   type WorldMap,
 } from "../types";
+import { ColorWheelPicker } from "./ColorWheelPicker";
 import { CreateMarkerModal } from "./CreateMarkerModal";
 
 interface MapTabProps {
@@ -140,7 +142,11 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
   const [activeMapId, setActiveMapId] = useState<string | null>(null);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
   const [isAddingMode, setIsAddingMode] = useState(false);
+  const [allPinsLocked, setAllPinsLocked] = useState(false);
   const [pendingCoords, setPendingCoords] = useState<{ x: number; y: number } | null>(null);
+
+  const [mapNameDraft, setMapNameDraft] = useState("");
+  const mapNameDebounceRef = useRef<number | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -155,6 +161,8 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
     y: number;
     pinType: PinType;
     color: string;
+    pinScale: number;
+    locked: boolean;
     entityId: string | null;
     labelName: string;
   } | null>(null);
@@ -164,8 +172,10 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
   const [editType, setEditType] = useState<EntityType>("local");
   const [editSummary, setEditSummary] = useState("");
   const [editNotes, setEditNotes] = useState("");
+  const [pinScaleDraft, setPinScaleDraft] = useState(1);
   const [saveState, setSaveState] = useState<"saved" | "saving">("saved");
   const entityDebounceRef = useRef<number | null>(null);
+  const scaleDebounceRef = useRef<number | null>(null);
 
   // Konva viewport state
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -248,12 +258,18 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
 
   useEffect(() => {
     if (activeMap) {
+      setMapNameDraft(activeMap.name);
       fitMapToScreen(activeMap, viewport);
+    } else {
+      setMapNameDraft("");
     }
   }, [activeMap?.id]);
 
   // Sync side-sheet inputs when selecting a marker
   useEffect(() => {
+    if (selectedMarker) {
+      setPinScaleDraft(selectedMarker.pinScale);
+    }
     if (selectedMarker?.entity) {
       setEditName(selectedMarker.entity.name);
       setEditType(selectedMarker.entity.type);
@@ -269,9 +285,9 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
 
   useEffect(() => {
     return () => {
-      if (entityDebounceRef.current !== null) {
-        window.clearTimeout(entityDebounceRef.current);
-      }
+      if (entityDebounceRef.current !== null) window.clearTimeout(entityDebounceRef.current);
+      if (scaleDebounceRef.current !== null) window.clearTimeout(scaleDebounceRef.current);
+      if (mapNameDebounceRef.current !== null) window.clearTimeout(mapNameDebounceRef.current);
     };
   }, []);
 
@@ -285,6 +301,29 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isAddingMode]);
+
+  async function saveMapName(mapId: string, nextName: string) {
+    const trimmed = nextName.trim();
+    if (!trimmed) return;
+    try {
+      await updateMap(worldId, mapId, { name: trimmed });
+      setMaps((prev) => prev.map((m) => (m.id === mapId ? { ...m, name: trimmed } : m)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao renomear mapa.");
+    }
+  }
+
+  function handleMapNameChange(next: string) {
+    setMapNameDraft(next);
+    if (!activeMap) return;
+    if (mapNameDebounceRef.current !== null) {
+      window.clearTimeout(mapNameDebounceRef.current);
+    }
+    const targetId = activeMap.id;
+    mapNameDebounceRef.current = window.setTimeout(() => {
+      void saveMapName(targetId, next);
+    }, 450);
+  }
 
   async function handleImportImageFile(file: File, replaceExistingMap = false) {
     setError(null);
@@ -390,7 +429,6 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
 
   function handleStageClick(event: Konva.KonvaEventObject<MouseEvent>) {
     if (!activeMap) return;
-    // Ignore clicks on markers themselves unless adding mode is active
     const clickedStageOrImage =
       event.target === event.target.getStage() || event.target.name() === "map-base-image";
 
@@ -440,7 +478,6 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
     const nextX = Math.max(0, Math.min(1, node.x() / activeMap.width));
     const nextY = Math.max(0, Math.min(1, node.y() / activeMap.height));
 
-    // Snap Konva node cleanly inside map bounds
     node.x(nextX * activeMap.width);
     node.y(nextY * activeMap.height);
 
@@ -482,9 +519,15 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
     }, 400);
   }
 
-  async function handleMarkerAppearanceChange(
+  async function handleMarkerPatch(
     markerId: string,
-    patch: { pinType?: PinType; color?: string; entityId?: string | null }
+    patch: {
+      pinType?: PinType;
+      color?: string;
+      pinScale?: number;
+      locked?: boolean;
+      entityId?: string | null;
+    }
   ) {
     setSaveState("saving");
     try {
@@ -495,6 +538,32 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
     } finally {
       setSaveState("saved");
     }
+  }
+
+  function handlePinScaleChange(markerId: string, nextScale: number) {
+    setPinScaleDraft(nextScale);
+    // Update locally right away for instant canvas feedback
+    if (activeMap) {
+      setMaps((prev) =>
+        prev.map((m) =>
+          m.id === activeMap.id
+            ? {
+                ...m,
+                markers: m.markers.map((mk) =>
+                  mk.id === markerId ? { ...mk, pinScale: nextScale } : mk
+                ),
+              }
+            : m
+        )
+      );
+    }
+    if (scaleDebounceRef.current !== null) {
+      window.clearTimeout(scaleDebounceRef.current);
+    }
+    setSaveState("saving");
+    scaleDebounceRef.current = window.setTimeout(() => {
+      void handleMarkerPatch(markerId, { pinScale: nextScale });
+    }, 250);
   }
 
   async function handleConfirmDeleteMarker() {
@@ -512,6 +581,8 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
         y: target.y,
         pinType: target.pinType,
         color: target.color,
+        pinScale: target.pinScale,
+        locked: target.locked,
         entityId: target.entityId,
         labelName: target.entity?.name ?? "Marcador",
       });
@@ -531,6 +602,8 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
         y: snap.y,
         pinType: snap.pinType,
         color: snap.color,
+        pinScale: snap.pinScale,
+        locked: snap.locked,
         entityId: snap.entityId ?? undefined,
       });
       await reloadData(snap.mapId);
@@ -617,9 +690,23 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
                 </option>
               ))}
             </select>
-          ) : (
-            <strong className="map-title-label">{activeMap.name}</strong>
-          )}
+          ) : null}
+
+          <input
+            type="text"
+            className="map-name-input"
+            value={mapNameDraft}
+            aria-label="Nome do mapa"
+            title="Clique para renomear este mapa"
+            placeholder="Nome do mapa"
+            onChange={(event) => handleMapNameChange(event.target.value)}
+            onBlur={() => void saveMapName(activeMap.id, mapNameDraft)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.currentTarget.blur();
+              }
+            }}
+          />
 
           <button
             type="button"
@@ -627,7 +714,21 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
             onClick={() => setIsAddingMode((prev) => !prev)}
           >
             <MapPin size={16} />
-            {isAddingMode ? "Clique no mapa para marcar (Esc cancela)" : "Novo marcador"}
+            {isAddingMode ? "Clique no mapa (Esc cancela)" : "Novo marcador"}
+          </button>
+
+          <button
+            type="button"
+            className={`btn btn-secondary ${allPinsLocked ? "is-lock-active" : ""}`}
+            title={
+              allPinsLocked
+                ? "Todos os pinos estão travados no lugar. Clique para destravar."
+                : "Travar todos os pinos para não mover sem querer"
+            }
+            onClick={() => setAllPinsLocked((prev) => !prev)}
+          >
+            {allPinsLocked ? <Lock size={15} /> : <Unlock size={15} />}
+            {allPinsLocked ? "Pinos travados" : "Travar pinos"}
           </button>
 
           <span className="map-marker-count">
@@ -745,8 +846,10 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
 
               {activeMap.markers.map((marker) => {
                 const isSelected = marker.id === selectedMarkerId;
+                const isMarkerLocked = allPinsLocked || marker.locked;
                 const labelText = marker.entity?.name ?? "Sem entidade";
                 const invScale = 1 / stageScale;
+                const pinScale = marker.pinScale || 1;
 
                 return (
                   <Group
@@ -755,7 +858,7 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
                     y={marker.y * activeMap.height}
                     scaleX={invScale}
                     scaleY={invScale}
-                    draggable={!isAddingMode}
+                    draggable={!isAddingMode && !isMarkerLocked}
                     onClick={(event) => {
                       event.cancelBubble = true;
                       if (!isAddingMode) {
@@ -776,35 +879,54 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
                       void handleMarkerDragEnd(marker, event);
                     }}
                   >
-                    {isSelected ? (
-                      <Circle radius={21} fill="rgba(34, 162, 224, 0.28)" stroke="#22a2e0" strokeWidth={2} />
-                    ) : null}
+                    <Group scaleX={pinScale} scaleY={pinScale}>
+                      {isSelected ? (
+                        <Circle
+                          radius={21}
+                          fill="rgba(34, 162, 224, 0.28)"
+                          stroke="#22a2e0"
+                          strokeWidth={2}
+                        />
+                      ) : null}
 
-                    <Circle
-                      radius={14}
-                      fill={marker.color}
-                      stroke="#e5e7ea"
-                      strokeWidth={2.5}
-                      shadowColor="rgba(0,0,0,0.55)"
-                      shadowBlur={8}
-                      shadowOffsetY={2}
-                    />
+                      <Circle
+                        radius={14}
+                        fill={marker.color}
+                        stroke="#e5e7ea"
+                        strokeWidth={2.5}
+                        shadowColor="rgba(0,0,0,0.55)"
+                        shadowBlur={8}
+                        shadowOffsetY={2}
+                      />
 
-                    <Text
-                      text={PIN_SHORT_GLYPH[marker.pinType]}
-                      fontSize={12}
-                      fill="#09131a"
-                      fontStyle="bold"
-                      width={28}
-                      height={28}
-                      offsetX={14}
-                      offsetY={14}
-                      align="center"
-                      verticalAlign="middle"
-                      listening={false}
-                    />
+                      <Text
+                        text={PIN_SHORT_GLYPH[marker.pinType]}
+                        fontSize={12}
+                        fill="#09131a"
+                        fontStyle="bold"
+                        width={28}
+                        height={28}
+                        offsetX={14}
+                        offsetY={14}
+                        align="center"
+                        verticalAlign="middle"
+                        listening={false}
+                      />
 
-                    <Label x={0} y={16} listening={true}>
+                      {marker.locked ? (
+                        <Circle
+                          x={11}
+                          y={-11}
+                          radius={5.5}
+                          fill="#11161d"
+                          stroke="#e5e7ea"
+                          strokeWidth={1.5}
+                          listening={false}
+                        />
+                      ) : null}
+                    </Group>
+
+                    <Label x={0} y={16 * pinScale + 2} listening={true}>
                       <Tag
                         fill="rgba(17, 22, 29, 0.9)"
                         stroke={isSelected ? "#22a2e0" : "rgba(229, 231, 234, 0.3)"}
@@ -970,7 +1092,7 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
                   className="field-input"
                   value={selectedMarker.entityId ?? ""}
                   onChange={(event) =>
-                    void handleMarkerAppearanceChange(selectedMarker.id, {
+                    void handleMarkerPatch(selectedMarker.id, {
                       entityId: event.target.value || null,
                     })
                   }
@@ -993,7 +1115,7 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
                   className="field-input"
                   value={selectedMarker.pinType}
                   onChange={(event) =>
-                    void handleMarkerAppearanceChange(selectedMarker.id, {
+                    void handleMarkerPatch(selectedMarker.id, {
                       pinType: event.target.value as PinType,
                     })
                   }
@@ -1007,21 +1129,70 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
               </div>
 
               <div className="field-group">
-                <span className="field-label">Cor do pino</span>
-                <div className="marker-color-row">
-                  {MARKER_COLORS.map((item) => (
+                <div className="pin-scale-header">
+                  <label className="field-label" htmlFor="drawer-pin-scale" style={{ marginBottom: 0 }}>
+                    Tamanho do pino ({Math.round(pinScaleDraft * 100)}%)
+                  </label>
+                  <div className="pin-scale-presets">
                     <button
-                      key={item.id}
                       type="button"
-                      title={item.label}
-                      className={`marker-color-dot ${selectedMarker.color === item.hex ? "is-active" : ""}`}
-                      style={{ backgroundColor: item.hex }}
-                      onClick={() =>
-                        void handleMarkerAppearanceChange(selectedMarker.id, { color: item.hex })
-                      }
-                    />
-                  ))}
+                      className="dice-preset-chip"
+                      onClick={() => handlePinScaleChange(selectedMarker.id, 0.75)}
+                    >
+                      P
+                    </button>
+                    <button
+                      type="button"
+                      className="dice-preset-chip"
+                      onClick={() => handlePinScaleChange(selectedMarker.id, 1)}
+                    >
+                      M
+                    </button>
+                    <button
+                      type="button"
+                      className="dice-preset-chip"
+                      onClick={() => handlePinScaleChange(selectedMarker.id, 1.45)}
+                    >
+                      G
+                    </button>
+                  </div>
                 </div>
+                <input
+                  id="drawer-pin-scale"
+                  type="range"
+                  min={0.6}
+                  max={2.2}
+                  step={0.05}
+                  value={pinScaleDraft}
+                  className="pin-scale-slider"
+                  onChange={(event) =>
+                    handlePinScaleChange(selectedMarker.id, Number(event.target.value))
+                  }
+                />
+              </div>
+
+              <div className="field-group">
+                <span className="field-label">Cor do pino</span>
+                <ColorWheelPicker
+                  value={selectedMarker.color}
+                  onChange={(hex) => void handleMarkerPatch(selectedMarker.id, { color: hex })}
+                />
+              </div>
+
+              <div className="field-group">
+                <button
+                  type="button"
+                  className={`btn btn-secondary ${selectedMarker.locked ? "is-lock-active" : ""}`}
+                  style={{ width: "100%" }}
+                  onClick={() =>
+                    void handleMarkerPatch(selectedMarker.id, { locked: !selectedMarker.locked })
+                  }
+                >
+                  {selectedMarker.locked ? <Lock size={15} /> : <Unlock size={15} />}
+                  {selectedMarker.locked
+                    ? "Pino travado (clique para destravar)"
+                    : "Travar este pino no lugar"}
+                </button>
               </div>
 
               {selectedMarker.entity ? (

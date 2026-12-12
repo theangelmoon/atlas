@@ -342,7 +342,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
   - Canvas interativo construído com `Konva` / `react-konva` (já alinhado com a seção 14.5 para futuro reaproveitamento de mapas e tokens na Fase 2).
   - Imagens importadas (desenhos à mão, fotos ou imagens de IA) são salvas na tabela `assets` por UUID (sem depender de caminhos do computador) e servidas por `/api/worlds/:id/assets/:assetId`.
   - Tabelas `maps` e `map_markers` com UUID, `created_at` e `updated_at`; coordenadas `(x, y)` normalizadas (`0..1`) para o pino nunca sair do lugar com zoom ou tamanho de tela.
-  - Cada marcador aponta para uma entidade compartilhada da tabela `entities` (criada na hora ou ligada a uma entidade já existente), com painel lateral de edição automática, arrasto do pino no mapa e remoção com confirmação + **Desfazer**.
+  - Cada marcador aponta para uma entidade compartilhada da tabela `entities` (criada na hora ou ligada a uma entidade já existente), com painel lateral de edição automática, arrasto do pino no mapa, opção de travar/destravar pinos, tamanho ajustável (`pin_scale`), seletor de cor com roda de cores e hexcode, renomeação direta do mapa no Atlas e remoção com confirmação + **Desfazer**.
 
 ## 14. Fase 2: Atlas Web e mesas online
 

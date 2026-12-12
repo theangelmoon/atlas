@@ -321,6 +321,8 @@ export interface MapMarker {
   y: number;
   pinType: PinType;
   color: string;
+  pinScale: number;
+  locked: boolean;
   createdAt: string;
   updatedAt: string;
   entity: WorldEntity | null;
@@ -357,6 +359,8 @@ export interface CreateMarkerInput {
   y: number;
   pinType?: PinType;
   color?: string;
+  pinScale?: number;
+  locked?: boolean;
   entityId?: string;
   newEntity?: CreateEntityInput;
 }
@@ -366,5 +370,7 @@ export interface UpdateMarkerInput {
   y?: number;
   pinType?: PinType;
   color?: string;
+  pinScale?: number;
+  locked?: boolean;
   entityId?: string | null;
 }

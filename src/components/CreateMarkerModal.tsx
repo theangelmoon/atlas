@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { MapPin, X } from "lucide-react";
+import { Lock, MapPin, Unlock, X } from "lucide-react";
 import {
   ENTITY_TYPE_LABELS,
   MARKER_COLORS,
@@ -9,6 +9,7 @@ import {
   type PinType,
   type WorldEntity,
 } from "../types";
+import { ColorWheelPicker } from "./ColorWheelPicker";
 
 interface CreateMarkerModalProps {
   entities: WorldEntity[];
@@ -24,6 +25,8 @@ export function CreateMarkerModal({ entities, onClose, onConfirm }: CreateMarker
   const [existingEntityId, setExistingEntityId] = useState<string>(entities[0]?.id ?? "");
   const [pinType, setPinType] = useState<PinType>("cidade");
   const [color, setColor] = useState<string>(MARKER_COLORS[0].hex);
+  const [pinScale, setPinScale] = useState<number>(1);
+  const [locked, setLocked] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,6 +45,8 @@ export function CreateMarkerModal({ entities, onClose, onConfirm }: CreateMarker
         await onConfirm({
           pinType,
           color,
+          pinScale,
+          locked,
           newEntity: {
             name: trimmed,
             type: entityType,
@@ -65,6 +70,8 @@ export function CreateMarkerModal({ entities, onClose, onConfirm }: CreateMarker
       await onConfirm({
         pinType,
         color,
+        pinScale,
+        locked,
         entityId: existingEntityId,
       });
     } catch (err) {
@@ -204,18 +211,48 @@ export function CreateMarkerModal({ entities, onClose, onConfirm }: CreateMarker
 
           <div className="field-group">
             <span className="field-label">Cor do marcador</span>
-            <div className="marker-color-row">
-              {MARKER_COLORS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  title={item.label}
-                  className={`marker-color-dot ${color === item.hex ? "is-active" : ""}`}
-                  style={{ backgroundColor: item.hex }}
-                  onClick={() => setColor(item.hex)}
-                />
-              ))}
+            <ColorWheelPicker value={color} onChange={setColor} />
+          </div>
+
+          <div className="field-group">
+            <div className="pin-scale-header">
+              <label className="field-label" htmlFor="create-pin-scale" style={{ marginBottom: 0 }}>
+                Tamanho do pino ({Math.round(pinScale * 100)}%)
+              </label>
+              <div className="pin-scale-presets">
+                <button type="button" className="dice-preset-chip" onClick={() => setPinScale(0.75)}>
+                  P
+                </button>
+                <button type="button" className="dice-preset-chip" onClick={() => setPinScale(1)}>
+                  M
+                </button>
+                <button type="button" className="dice-preset-chip" onClick={() => setPinScale(1.45)}>
+                  G
+                </button>
+              </div>
             </div>
+            <input
+              id="create-pin-scale"
+              type="range"
+              min={0.6}
+              max={2.2}
+              step={0.05}
+              value={pinScale}
+              className="pin-scale-slider"
+              onChange={(event) => setPinScale(Number(event.target.value))}
+            />
+          </div>
+
+          <div className="field-group">
+            <button
+              type="button"
+              className={`btn btn-secondary ${locked ? "is-lock-active" : ""}`}
+              style={{ width: "100%" }}
+              onClick={() => setLocked((prev) => !prev)}
+            >
+              {locked ? <Lock size={15} /> : <Unlock size={15} />}
+              {locked ? "Pino travado no lugar" : "Deixar pino solto (pode arrastar)"}
+            </button>
           </div>
 
           <div className="modal-actions">
