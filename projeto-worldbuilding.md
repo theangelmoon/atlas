@@ -346,7 +346,8 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 
 - **Etapa 4 (Entidades básicas e aba Casas e facções):**
   - Diretório **Entidades deste mundo** integrado à aba **Visão geral** para listar, buscar, filtrar por tipo, criar, editar e apagar qualquer entidade do projeto (com confirmação e **Desfazer** que restaura UUID, imagem, relações e vínculos do mapa).
-  - Aba **Casas e facções** com modo **Cartas** (brasão/imagem em `assets` por UUID, lema, cor, perguntas curtas opcionais e relações) e modo **Teia de alianças e rivalidades** interativa em `Konva`.
+  - Aba **Casas e facções** com modo **Cartas** (brasão circular com recorte, tamanho ajustável, snap no centro e transparência PNG sobre a cor da casa, lema, perguntas curtas opcionais e relações) e modo **Teia de alianças e rivalidades** interativa em `Konva`.
+  - Recomendações de resolução exibidas nos envios de imagem (capa: `900×450 px`, mapa: `1600×900` a `2400×1600 px`, brasão/retrato: `512×512 px`).
   - Ficha compartilhada (`EntityDetailDrawer`) que sincroniza automaticamente menções `[[Nome]]` para criar vínculos na tabela `relations` e permite navegar clicando nas entidades ligadas.
 
 ## 14. Fase 2: Atlas Web e mesas online

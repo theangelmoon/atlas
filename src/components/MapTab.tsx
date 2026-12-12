@@ -664,6 +664,10 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
             onChange={(event) => handleFileInputChange(event, false)}
           />
         </label>
+        <p className="resolution-hint" style={{ marginTop: 14 }}>
+          Recomendado para mapas: <strong>1600×900 px a 2400×1600 px</strong> (PNG, JPG ou WebP — imagens
+          maiores são ajustadas automaticamente para manter o zoom leve).
+        </p>
       </div>
     );
   }
@@ -768,7 +772,11 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
             </button>
           </div>
 
-          <label className="btn btn-secondary" style={{ cursor: "pointer", padding: "8px 12px" }}>
+          <label
+            className="btn btn-secondary"
+            style={{ cursor: "pointer", padding: "8px 12px" }}
+            title="Recomendado: 1600×900 px a 2400×1600 px (PNG, JPG ou WebP)"
+          >
             <ImagePlus size={15} />
             Trocar imagem
             <input
@@ -780,7 +788,11 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
             />
           </label>
 
-          <label className="btn btn-secondary" style={{ cursor: "pointer", padding: "8px 12px" }}>
+          <label
+            className="btn btn-secondary"
+            style={{ cursor: "pointer", padding: "8px 12px" }}
+            title="Recomendado: 1600×900 px a 2400×1600 px (PNG, JPG ou WebP)"
+          >
             <Plus size={15} />
             Outro mapa
             <input

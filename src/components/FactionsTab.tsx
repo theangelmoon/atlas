@@ -16,6 +16,7 @@ import {
   type RelationKind,
   type WorldEntity,
 } from "../types";
+import { CircularCrest } from "./CircularCrest";
 import { CreateEntityModal } from "./CreateEntityModal";
 import { EntityDetailDrawer } from "./EntityDetailDrawer";
 
@@ -29,7 +30,19 @@ interface NodePos {
   y: number;
 }
 
-function FactionNodeImage({ url, size }: { url: string; size: number }) {
+function FactionNodeImage({
+  url,
+  radius,
+  scale = 1,
+  offsetX = 0,
+  offsetY = 0,
+}: {
+  url: string;
+  radius: number;
+  scale?: number;
+  offsetX?: number;
+  offsetY?: number;
+}) {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -44,15 +57,26 @@ function FactionNodeImage({ url, size }: { url: string; size: number }) {
   }, [url]);
 
   if (!img) return null;
+  const diameter = radius * 2;
+  const baseScale = diameter / Math.max(img.width || 1, img.height || 1);
+  const drawW = (img.width || 1) * baseScale * scale;
+  const drawH = (img.height || 1) * baseScale * scale;
+
   return (
-    <KonvaImage
-      image={img}
-      x={-size / 2}
-      y={-size / 2}
-      width={size}
-      height={size}
-      cornerRadius={size / 2}
-    />
+    <Group
+      listening={false}
+      clipFunc={(ctx) => {
+        ctx.arc(0, 0, radius, 0, Math.PI * 2, false);
+      }}
+    >
+      <KonvaImage
+        image={img}
+        x={offsetX * radius - drawW / 2}
+        y={offsetY * radius - drawH / 2}
+        width={drawW}
+        height={drawH}
+      />
+    </Group>
   );
 }
 
@@ -284,19 +308,15 @@ export function FactionsTab({ worldId, onEntitiesCountChange }: FactionsTabProps
                           borderBottom: `2px solid ${accent}`,
                         }}
                       >
-                        {faction.imageUrl ? (
-                          <img
-                            src={faction.imageUrl}
-                            alt={faction.name}
-                            className="faction-card-banner-img"
-                          />
-                        ) : null}
-                        <div className="faction-card-banner-scrim" />
-
                         <div className="faction-card-top">
-                          <span
-                            className="faction-crest-dot"
-                            style={{ backgroundColor: accent }}
+                          <CircularCrest
+                            imageSrc={faction.imageUrl}
+                            fallbackText={faction.name}
+                            backgroundColor={accent}
+                            size={54}
+                            scale={Number(faction.data.imagem_escala || 1) || 1}
+                            offsetX={Number(faction.data.imagem_x || 0) || 0}
+                            offsetY={Number(faction.data.imagem_y || 0) || 0}
                           />
                           <button
                             type="button"
@@ -442,16 +462,22 @@ export function FactionsTab({ worldId, onEntitiesCountChange }: FactionsTabProps
 
                             <Circle
                               radius={28}
-                              fill="#19202a"
-                              stroke={accent}
-                              strokeWidth={3.5}
+                              fill={accent}
+                              stroke="#e5e7ea"
+                              strokeWidth={2.5}
                               shadowColor="rgba(0,0,0,0.5)"
                               shadowBlur={10}
                               shadowOffsetY={2}
                             />
 
                             {faction.imageUrl ? (
-                              <FactionNodeImage url={faction.imageUrl} size={48} />
+                              <FactionNodeImage
+                                url={faction.imageUrl}
+                                radius={26.5}
+                                scale={Number(faction.data.imagem_escala || 1) || 1}
+                                offsetX={Number(faction.data.imagem_x || 0) || 0}
+                                offsetY={Number(faction.data.imagem_y || 0) || 0}
+                              />
                             ) : (
                               <Text
                                 text={faction.name.slice(0, 2).toUpperCase()}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Check, ImagePlus, Link2, Plus, Trash2, X } from "lucide-react";
+import { Check, Crop, ImagePlus, Link2, Plus, Trash2, X } from "lucide-react";
 import {
   createEntity,
   createRelation,
@@ -17,8 +17,13 @@ import {
   type RelationKind,
   type WorldEntity,
 } from "../types";
+import {
+  CircleImageCropper,
+  prepareEntityImage,
+  type CircleCropValue,
+} from "./CircleImageCropper";
+import { CircularCrest } from "./CircularCrest";
 import { ColorWheelPicker } from "./ColorWheelPicker";
-import { compressCoverImage } from "./CreateWorldModal";
 
 interface EntityDetailDrawerProps {
   worldId: string;
@@ -57,6 +62,7 @@ export function EntityDetailDrawer({
   const [type, setType] = useState<EntityType>(entity.type);
   const [summary, setSummary] = useState(entity.summary);
   const [dataMap, setDataMap] = useState<Record<string, string>>(entity.data);
+  const [showCropper, setShowCropper] = useState(false);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [error, setError] = useState<string | null>(null);
 
@@ -73,6 +79,7 @@ export function EntityDetailDrawer({
     setType(entity.type);
     setSummary(entity.summary);
     setDataMap(entity.data);
+    setShowCropper(false);
     setError(null);
     setSaveState("saved");
     const firstOther = allEntities.find((e) => e.id !== entity.id);
@@ -129,8 +136,19 @@ export function EntityDetailDrawer({
     setSaveState("saving");
     setError(null);
     try {
-      const compressed = await compressCoverImage(file);
-      await updateEntity(worldId, entity.id, { imageDataUrl: compressed });
+      const prepared = await prepareEntityImage(file);
+      const resetCrop = {
+        ...dataMap,
+        imagem_escala: "1",
+        imagem_x: "0",
+        imagem_y: "0",
+      };
+      setDataMap(resetCrop);
+      await updateEntity(worldId, entity.id, {
+        imageDataUrl: prepared,
+        data: resetCrop,
+      });
+      setShowCropper(true);
       await onDataChanged();
       setSaveState("saved");
     } catch (err) {
@@ -143,12 +161,24 @@ export function EntityDetailDrawer({
     setSaveState("saving");
     try {
       await updateEntity(worldId, entity.id, { imageDataUrl: null });
+      setShowCropper(false);
       await onDataChanged();
       setSaveState("saved");
     } catch (err) {
       setSaveState("error");
       setError(err instanceof Error ? err.message : "Erro ao remover imagem.");
     }
+  }
+
+  function handleCropChange(next: CircleCropValue) {
+    const nextData = {
+      ...dataMap,
+      imagem_escala: String(next.scale),
+      imagem_x: String(next.x),
+      imagem_y: String(next.y),
+    };
+    setDataMap(nextData);
+    scheduleSave({ name, type, summary, data: nextData });
   }
 
   function handleDataFieldChange(key: string, val: string) {
@@ -215,6 +245,11 @@ export function EntityDetailDrawer({
   const allText = [summary, ...Object.values(dataMap)].join("\n");
   const mentions = extractWikiMentions(allText);
   const accentColor = dataMap.cor || "#22a2e0";
+  const cropValue: CircleCropValue = {
+    scale: Number(dataMap.imagem_escala || 1) || 1,
+    x: Number(dataMap.imagem_x || 0) || 0,
+    y: Number(dataMap.imagem_y || 0) || 0,
+  };
 
   return (
     <aside className="entity-drawer" aria-label={`Ficha de ${entity.name}`}>
@@ -243,37 +278,67 @@ export function EntityDetailDrawer({
       <div className="map-drawer-body">
         {error ? <div className="error-banner">{error}</div> : null}
 
-        <div className="entity-cover-strip" style={{ borderColor: accentColor }}>
-          {entity.imageUrl ? (
-            <img src={entity.imageUrl} alt={entity.name} className="entity-cover-img" />
-          ) : (
-            <div
-              className="entity-cover-fallback"
-              style={{
-                background: `linear-gradient(135deg, ${accentColor}33 0%, rgba(17,22,29,0.7) 100%)`,
-              }}
-            >
-              <span>{ENTITY_TYPE_LABELS[type]}</span>
+        <div
+          className="entity-cover-strip entity-crest-preview-bar"
+          style={{
+            background: `linear-gradient(135deg, ${accentColor}2e 0%, rgba(17,22,29,0.72) 100%)`,
+            borderColor: accentColor,
+          }}
+        >
+          <CircularCrest
+            imageSrc={entity.imageUrl}
+            fallbackText={name || entity.name}
+            backgroundColor={accentColor}
+            size={68}
+            scale={cropValue.scale}
+            offsetX={cropValue.x}
+            offsetY={cropValue.y}
+          />
+          <div className="entity-crest-actions-col">
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <label className="btn btn-secondary" style={{ fontSize: "0.78rem", padding: "6px 10px" }}>
+                <ImagePlus size={14} />
+                {entity.imageUrl ? "Trocar imagem" : "Brasão / imagem"}
+                <input type="file" accept="image/*" style={{ display: "none" }} onChange={handleImageUpload} />
+              </label>
+              {entity.imageUrl ? (
+                <button
+                  type="button"
+                  className={`btn btn-secondary ${showCropper ? "is-lock-active" : ""}`}
+                  style={{ fontSize: "0.78rem", padding: "6px 10px" }}
+                  onClick={() => setShowCropper((prev) => !prev)}
+                >
+                  <Crop size={14} />
+                  {showCropper ? "Fechar ajuste" : "Ajustar no círculo"}
+                </button>
+              ) : null}
+              {entity.imageUrl ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  style={{ fontSize: "0.78rem", padding: "6px 8px" }}
+                  onClick={handleRemoveImage}
+                >
+                  Remover
+                </button>
+              ) : null}
             </div>
-          )}
-          <div className="entity-cover-actions">
-            <label className="btn btn-secondary" style={{ fontSize: "0.78rem", padding: "6px 10px" }}>
-              <ImagePlus size={14} />
-              {entity.imageUrl ? "Trocar imagem" : "Brasão / imagem"}
-              <input type="file" accept="image/*" style={{ display: "none" }} onChange={handleImageUpload} />
-            </label>
-            {entity.imageUrl ? (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                style={{ fontSize: "0.78rem", padding: "6px 8px" }}
-                onClick={handleRemoveImage}
-              >
-                Remover
-              </button>
-            ) : null}
+            <span className="resolution-hint" style={{ margin: 0 }}>
+              Recomendado: <strong>512×512 px</strong> (PNG transparente usa a cor da carta como fundo).
+            </span>
           </div>
         </div>
+
+        {entity.imageUrl && showCropper ? (
+          <div className="field-group">
+            <CircleImageCropper
+              imageSrc={entity.imageUrl}
+              backgroundColor={accentColor}
+              value={cropValue}
+              onChange={handleCropChange}
+            />
+          </div>
+        ) : null}
 
         <div className="modal-two-col">
           <div className="field-group">

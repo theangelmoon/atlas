@@ -7,8 +7,12 @@ import {
   type CreateEntityInput,
   type EntityType,
 } from "../types";
+import {
+  CircleImageCropper,
+  prepareEntityImage,
+  type CircleCropValue,
+} from "./CircleImageCropper";
 import { ColorWheelPicker } from "./ColorWheelPicker";
-import { compressCoverImage } from "./CreateWorldModal";
 
 interface CreateEntityModalProps {
   defaultType?: EntityType;
@@ -28,6 +32,7 @@ export function CreateEntityModal({
   const [summary, setSummary] = useState("");
   const [color, setColor] = useState<string>(MARKER_COLORS[0].hex);
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
+  const [imageCrop, setImageCrop] = useState<CircleCropValue>({ scale: 1, x: 0, y: 0 });
   const [extraData, setExtraData] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,8 +44,9 @@ export function CreateEntityModal({
     event.target.value = "";
     if (!file) return;
     try {
-      const compressed = await compressCoverImage(file);
-      setImageDataUrl(compressed);
+      const prepared = await prepareEntityImage(file);
+      setImageDataUrl(prepared);
+      setImageCrop({ scale: 1, x: 0, y: 0 });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao carregar imagem.");
     }
@@ -65,6 +71,9 @@ export function CreateEntityModal({
         data: {
           ...extraData,
           cor: color,
+          imagem_escala: String(imageCrop.scale),
+          imagem_x: String(imageCrop.x),
+          imagem_y: String(imageCrop.y),
         },
       });
     } catch (err) {
@@ -171,27 +180,46 @@ export function CreateEntityModal({
 
             <div className="field-group">
               <span className="field-label">
-                Cor da carta
+                Cor da carta / fundo do brasão
                 <span className="field-hint">(opcional)</span>
               </span>
               <ColorWheelPicker value={color} onChange={setColor} />
             </div>
 
             <div className="field-group" style={{ marginBottom: 4 }}>
-              <label className="btn btn-secondary" style={{ fontSize: "0.84rem", padding: "8px 12px" }}>
-                <ImagePlus size={15} />
-                {imageDataUrl ? "Trocar brasão / imagem" : "Enviar brasão ou imagem (opcional)"}
-                <input type="file" accept="image/*" style={{ display: "none" }} onChange={handleImageChange} />
-              </label>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <label className="btn btn-secondary" style={{ fontSize: "0.84rem", padding: "8px 12px" }}>
+                  <ImagePlus size={15} />
+                  {imageDataUrl ? "Trocar brasão / imagem" : "Enviar brasão ou imagem (opcional)"}
+                  <input type="file" accept="image/*" style={{ display: "none" }} onChange={handleImageChange} />
+                </label>
+                {imageDataUrl ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ fontSize: "0.82rem" }}
+                    onClick={() => {
+                      setImageDataUrl(null);
+                      setImageCrop({ scale: 1, x: 0, y: 0 });
+                    }}
+                  >
+                    Remover imagem
+                  </button>
+                ) : null}
+              </div>
+
+              <p className="resolution-hint">
+                Recomendado para brasão ou retrato: <strong>512×512 px</strong> (quadrado). Envie em{" "}
+                <strong>PNG transparente</strong> para encaixar sobre a cor escolhida acima.
+              </p>
+
               {imageDataUrl ? (
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  style={{ fontSize: "0.82rem", marginLeft: 8 }}
-                  onClick={() => setImageDataUrl(null)}
-                >
-                  Remover
-                </button>
+                <CircleImageCropper
+                  imageSrc={imageDataUrl}
+                  backgroundColor={color}
+                  value={imageCrop}
+                  onChange={setImageCrop}
+                />
               ) : null}
             </div>
           </div>

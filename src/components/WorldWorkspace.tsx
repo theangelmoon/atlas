@@ -325,6 +325,9 @@ export function WorldWorkspace({
                       </button>
                     ) : null}
                   </div>
+                  <p className="resolution-hint">
+                    Recomendado para capa: <strong>900×450 px</strong> (formato horizontal, PNG ou JPG).
+                  </p>
                 </div>
               </section>
 
