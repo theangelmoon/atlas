@@ -281,7 +281,7 @@ export function EntityDetailDrawer({
         <div
           className="entity-cover-strip entity-crest-preview-bar"
           style={{
-            background: `linear-gradient(135deg, ${accentColor}2e 0%, rgba(17,22,29,0.72) 100%)`,
+            background: `linear-gradient(135deg, ${accentColor}22 0%, transparent 100%), var(--bg-input)`,
             borderColor: accentColor,
           }}
         >

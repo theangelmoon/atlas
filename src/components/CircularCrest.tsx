@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { getContrastInk } from "../theme";
 
 interface CircularCrestProps {
   imageSrc: string | null;
@@ -64,7 +65,9 @@ export function CircularCrest({
           }}
         />
       ) : (
-        <span className="circular-crest-initials">{fallbackText.slice(0, 2).toUpperCase()}</span>
+        <span className="circular-crest-initials" style={{ color: getContrastInk(backgroundColor) }}>
+          {fallbackText.slice(0, 2).toUpperCase()}
+        </span>
       )}
     </div>
   );

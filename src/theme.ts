@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 export type ThemeStep = 0 | 1 | 2;
 
 const STORAGE_KEY = "atlas_theme_step";
@@ -56,4 +58,65 @@ export function applyThemeLevel(step: ThemeStep): void {
   if (meta) {
     meta.setAttribute("content", colorScheme);
   }
+}
+
+export interface AtlasCanvasTheme {
+  isLight: boolean;
+  textPrimary: string;
+  surfaceBg: string;
+  nodeBorder: string;
+}
+
+function readCanvasTheme(): AtlasCanvasTheme {
+  const attr = document.documentElement.getAttribute("data-theme");
+  if (attr === "claro") {
+    return {
+      isLight: true,
+      textPrimary: "#111720",
+      surfaceBg: "#f7f8fa",
+      nodeBorder: "#3b4452",
+    };
+  }
+  if (attr === "meio") {
+    return {
+      isLight: false,
+      textPrimary: "#eef1f4",
+      surfaceBg: "#3f4857",
+      nodeBorder: "#e5e7ea",
+    };
+  }
+  return {
+    isLight: false,
+    textPrimary: "#e5e7ea",
+    surfaceBg: "#19202a",
+    nodeBorder: "#e5e7ea",
+  };
+}
+
+export function useAtlasCanvasTheme(): AtlasCanvasTheme {
+  const [theme, setTheme] = useState<AtlasCanvasTheme>(() => readCanvasTheme());
+
+  useEffect(() => {
+    setTheme(readCanvasTheme());
+    const observer = new MutationObserver(() => {
+      setTheme(readCanvasTheme());
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  return theme;
+}
+
+export function getContrastInk(hexColor: string): string {
+  const clean = hexColor.replace("#", "");
+  if (!/^[0-9a-f]{6}$/i.test(clean)) return "#f4f6f8";
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum > 0.52 ? "#111720" : "#f4f6f8";
 }

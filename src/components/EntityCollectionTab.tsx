@@ -8,6 +8,7 @@ import {
   listRelations,
   restoreEntity,
 } from "../api/worlds";
+import { getContrastInk, useAtlasCanvasTheme } from "../theme";
 import {
   RELATION_KIND_INFO,
   type CreateEntityInput,
@@ -131,6 +132,7 @@ export function EntityCollectionTab({
   onEntitiesCountChange,
 }: EntityCollectionTabProps) {
   const copy = COLLECTION_COPY[entityType];
+  const canvasTheme = useAtlasCanvasTheme();
   const [entities, setEntities] = useState<WorldEntity[]>([]);
   const [relations, setRelations] = useState<EntityRelation[]>([]);
   const [viewMode, setViewMode] = useState<"cards" | "web">("cards");
@@ -463,16 +465,19 @@ export function EntityCollectionTab({
                               stroke={color}
                               strokeWidth={2.5}
                               dash={info?.category === "rivalidade" ? [8, 5] : undefined}
-                              opacity={0.85}
+                              opacity={0.88}
                             />
                             <Text
-                              x={midX - 60}
+                              x={midX - 70}
                               y={midY - 8}
-                              width={120}
+                              width={140}
                               align="center"
                               text={info?.label ?? rel.relationType}
                               fontSize={11}
-                              fill={color}
+                              fill={canvasTheme.isLight ? canvasTheme.textPrimary : color}
+                              stroke={canvasTheme.surfaceBg}
+                              strokeWidth={3}
+                              fillAfterStrokeEnabled={true}
                               fontStyle="bold"
                               listening={false}
                             />
@@ -517,9 +522,9 @@ export function EntityCollectionTab({
                             <Circle
                               radius={28}
                               fill={accent}
-                              stroke="#e5e7ea"
+                              stroke={canvasTheme.nodeBorder}
                               strokeWidth={2.5}
-                              shadowColor="rgba(0,0,0,0.5)"
+                              shadowColor="rgba(0,0,0,0.4)"
                               shadowBlur={10}
                               shadowOffsetY={2}
                             />
@@ -537,7 +542,7 @@ export function EntityCollectionTab({
                                 text={item.name.slice(0, 2).toUpperCase()}
                                 fontSize={15}
                                 fontStyle="bold"
-                                fill="#e5e7ea"
+                                fill={getContrastInk(accent)}
                                 width={56}
                                 height={56}
                                 offsetX={28}
@@ -556,7 +561,7 @@ export function EntityCollectionTab({
                               text={item.name}
                               fontSize={13}
                               fontStyle="bold"
-                              fill="#e5e7ea"
+                              fill={canvasTheme.textPrimary}
                             />
                           </Group>
                         );
