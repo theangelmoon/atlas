@@ -83,7 +83,7 @@ export function CreateMarkerModal({ entities, onClose, onConfirm }: CreateMarker
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
-        className="modal-panel"
+        className="modal-panel is-fixed-shell"
         onClick={(event) => event.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -99,163 +99,187 @@ export function CreateMarkerModal({ entities, onClose, onConfirm }: CreateMarker
           </button>
         </div>
 
-        {entities.length > 0 ? (
-          <div className="marker-mode-switch">
-            <button
-              type="button"
-              className={`kind-option ${linkMode === "new" ? "is-active" : ""}`}
-              onClick={() => setLinkMode("new")}
-            >
-              Criar entidade nova
-            </button>
-            <button
-              type="button"
-              className={`kind-option ${linkMode === "existing" ? "is-active" : ""}`}
-              onClick={() => setLinkMode("existing")}
-            >
-              Ligar a existente ({entities.length})
-            </button>
-          </div>
-        ) : null}
-
-        {error ? <div className="error-banner">{error}</div> : null}
-
-        <form onSubmit={handleSubmit}>
-          {linkMode === "new" ? (
-            <>
-              <div className="field-group">
-                <label className="field-label" htmlFor="marker-entity-name">
-                  Nome do lugar ou entidade
-                </label>
-                <input
-                  id="marker-entity-name"
-                  type="text"
-                  className="field-input"
-                  placeholder="Ex.: Porto de Cinzas, Casa Valdren, Taverna do Corvo..."
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  autoFocus
-                />
-              </div>
-
-              <div className="field-group">
-                <label className="field-label" htmlFor="marker-entity-type">
-                  O que é isso no mundo?
-                </label>
-                <select
-                  id="marker-entity-type"
-                  className="field-input"
-                  value={entityType}
-                  onChange={(event) => setEntityType(event.target.value as EntityType)}
+        <form onSubmit={handleSubmit} className="modal-form-shell">
+          <div className="modal-body-scroll">
+            {entities.length > 0 ? (
+              <div className="marker-mode-switch">
+                <button
+                  type="button"
+                  className={`kind-option ${linkMode === "new" ? "is-active" : ""}`}
+                  onClick={() => setLinkMode("new")}
                 >
-                  {(Object.keys(ENTITY_TYPE_LABELS) as EntityType[]).map((key) => (
-                    <option key={key} value={key}>
-                      {ENTITY_TYPE_LABELS[key]}
-                    </option>
-                  ))}
-                </select>
+                  Criar entidade nova
+                </button>
+                <button
+                  type="button"
+                  className={`kind-option ${linkMode === "existing" ? "is-active" : ""}`}
+                  onClick={() => setLinkMode("existing")}
+                >
+                  Ligar a existente ({entities.length})
+                </button>
               </div>
+            ) : null}
 
-              <div className="field-group">
-                <label className="field-label" htmlFor="marker-entity-summary">
-                  Uma frase sobre ela
-                  <span className="field-hint">(opcional)</span>
-                </label>
-                <textarea
-                  id="marker-entity-summary"
-                  className="field-textarea"
-                  rows={2}
-                  placeholder="Ex.: Cidade portuária cercada por neblina, governada por contrabandistas."
-                  value={summary}
-                  onChange={(event) => setSummary(event.target.value)}
-                />
+            {error ? <div className="error-banner">{error}</div> : null}
+
+            {linkMode === "new" ? (
+              <>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="marker-entity-name">
+                    Nome do lugar ou entidade
+                  </label>
+                  <input
+                    id="marker-entity-name"
+                    type="text"
+                    className="field-input"
+                    placeholder="Ex.: Porto de Cinzas, Casa Valdren, Taverna do Corvo..."
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    autoFocus
+                  />
+                </div>
+
+                <div className="modal-two-col">
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="marker-entity-type">
+                      O que é isso?
+                    </label>
+                    <select
+                      id="marker-entity-type"
+                      className="field-input"
+                      value={entityType}
+                      onChange={(event) => setEntityType(event.target.value as EntityType)}
+                    >
+                      {(Object.keys(ENTITY_TYPE_LABELS) as EntityType[]).map((key) => (
+                        <option key={key} value={key}>
+                          {ENTITY_TYPE_LABELS[key]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="marker-pin-type">
+                      Ícone do pino
+                    </label>
+                    <select
+                      id="marker-pin-type"
+                      className="field-input"
+                      value={pinType}
+                      onChange={(event) => setPinType(event.target.value as PinType)}
+                    >
+                      {(Object.keys(PIN_TYPE_LABELS) as PinType[]).map((key) => (
+                        <option key={key} value={key}>
+                          {PIN_TYPE_LABELS[key]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="field-group">
+                  <label className="field-label" htmlFor="marker-entity-summary">
+                    Uma frase sobre ela
+                    <span className="field-hint">(opcional)</span>
+                  </label>
+                  <textarea
+                    id="marker-entity-summary"
+                    className="field-textarea"
+                    rows={2}
+                    placeholder="Ex.: Cidade portuária cercada por neblina, governada por contrabandistas."
+                    value={summary}
+                    onChange={(event) => setSummary(event.target.value)}
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="modal-two-col">
+                <div className="field-group">
+                  <label className="field-label" htmlFor="marker-existing-select">
+                    Entidade cadastrada
+                  </label>
+                  <select
+                    id="marker-existing-select"
+                    className="field-input"
+                    value={existingEntityId}
+                    onChange={(event) => setExistingEntityId(event.target.value)}
+                  >
+                    {entities.map((ent) => (
+                      <option key={ent.id} value={ent.id}>
+                        {ent.name} ({ENTITY_TYPE_LABELS[ent.type]})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="field-group">
+                  <label className="field-label" htmlFor="marker-pin-type">
+                    Ícone do pino
+                  </label>
+                  <select
+                    id="marker-pin-type"
+                    className="field-input"
+                    value={pinType}
+                    onChange={(event) => setPinType(event.target.value as PinType)}
+                  >
+                    {(Object.keys(PIN_TYPE_LABELS) as PinType[]).map((key) => (
+                      <option key={key} value={key}>
+                        {PIN_TYPE_LABELS[key]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-            </>
-          ) : (
+            )}
+
             <div className="field-group">
-              <label className="field-label" htmlFor="marker-existing-select">
-                Escolha uma entidade já cadastrada
-              </label>
-              <select
-                id="marker-existing-select"
-                className="field-input"
-                value={existingEntityId}
-                onChange={(event) => setExistingEntityId(event.target.value)}
-              >
-                {entities.map((ent) => (
-                  <option key={ent.id} value={ent.id}>
-                    {ent.name} ({ENTITY_TYPE_LABELS[ent.type]})
-                  </option>
-                ))}
-              </select>
+              <span className="field-label">Cor do marcador</span>
+              <ColorWheelPicker value={color} onChange={setColor} />
             </div>
-          )}
 
-          <div className="field-group">
-            <label className="field-label" htmlFor="marker-pin-type">
-              Tipo do pino no mapa
-            </label>
-            <select
-              id="marker-pin-type"
-              className="field-input"
-              value={pinType}
-              onChange={(event) => setPinType(event.target.value as PinType)}
-            >
-              {(Object.keys(PIN_TYPE_LABELS) as PinType[]).map((key) => (
-                <option key={key} value={key}>
-                  {PIN_TYPE_LABELS[key]}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="field-group">
-            <span className="field-label">Cor do marcador</span>
-            <ColorWheelPicker value={color} onChange={setColor} />
-          </div>
-
-          <div className="field-group">
-            <div className="pin-scale-header">
-              <label className="field-label" htmlFor="create-pin-scale" style={{ marginBottom: 0 }}>
-                Tamanho do pino ({Math.round(pinScale * 100)}%)
-              </label>
-              <div className="pin-scale-presets">
-                <button type="button" className="dice-preset-chip" onClick={() => setPinScale(0.75)}>
-                  P
-                </button>
-                <button type="button" className="dice-preset-chip" onClick={() => setPinScale(1)}>
-                  M
-                </button>
-                <button type="button" className="dice-preset-chip" onClick={() => setPinScale(1.45)}>
-                  G
-                </button>
+            <div className="field-group">
+              <div className="pin-scale-header">
+                <label className="field-label" htmlFor="create-pin-scale" style={{ marginBottom: 0 }}>
+                  Tamanho do pino ({Math.round(pinScale * 100)}%)
+                </label>
+                <div className="pin-scale-presets">
+                  <button type="button" className="dice-preset-chip" onClick={() => setPinScale(0.75)}>
+                    P
+                  </button>
+                  <button type="button" className="dice-preset-chip" onClick={() => setPinScale(1)}>
+                    M
+                  </button>
+                  <button type="button" className="dice-preset-chip" onClick={() => setPinScale(1.45)}>
+                    G
+                  </button>
+                </div>
               </div>
+              <input
+                id="create-pin-scale"
+                type="range"
+                min={0.6}
+                max={2.2}
+                step={0.05}
+                value={pinScale}
+                className="pin-scale-slider"
+                onChange={(event) => setPinScale(Number(event.target.value))}
+              />
             </div>
-            <input
-              id="create-pin-scale"
-              type="range"
-              min={0.6}
-              max={2.2}
-              step={0.05}
-              value={pinScale}
-              className="pin-scale-slider"
-              onChange={(event) => setPinScale(Number(event.target.value))}
-            />
+
+            <div className="field-group" style={{ marginBottom: 4 }}>
+              <button
+                type="button"
+                className={`btn btn-secondary ${locked ? "is-lock-active" : ""}`}
+                style={{ width: "100%" }}
+                onClick={() => setLocked((prev) => !prev)}
+              >
+                {locked ? <Lock size={15} /> : <Unlock size={15} />}
+                {locked ? "Pino travado no lugar" : "Deixar pino solto (pode arrastar)"}
+              </button>
+            </div>
           </div>
 
-          <div className="field-group">
-            <button
-              type="button"
-              className={`btn btn-secondary ${locked ? "is-lock-active" : ""}`}
-              style={{ width: "100%" }}
-              onClick={() => setLocked((prev) => !prev)}
-            >
-              {locked ? <Lock size={15} /> : <Unlock size={15} />}
-              {locked ? "Pino travado no lugar" : "Deixar pino solto (pode arrastar)"}
-            </button>
-          </div>
-
-          <div className="modal-actions">
+          <div className="modal-actions modal-actions-sticky">
             <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
               Cancelar
             </button>
