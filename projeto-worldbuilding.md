@@ -311,7 +311,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 
 - [x] Etapa 1
 - [x] Etapa 2
-- [ ] Etapa 3
+- [x] Etapa 3
 - [ ] Etapa 4
 - [ ] Etapa 5
 - [ ] Etapa 6
@@ -337,6 +337,12 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
   - Sorteio com `crypto.getRandomValues` e amostragem por rejeição para garantir chances exatamente iguais para cada lado do dado.
   - Suporte a `d4, d6, d8, d10, d12, d20, d100`, dado com lados personalizados, quantidade, modificador, vantagem/desvantagem em `d20` e texto (como `2d8+3` e `4d6 menor 3`).
   - Acessível pela aba **Dados** e por um botão flutuante em qualquer tela, compartilhando o mesmo histórico da sessão.
+
+- **Etapa 3 (Aba Mapa):**
+  - Canvas interativo construído com `Konva` / `react-konva` (já alinhado com a seção 14.5 para futuro reaproveitamento de mapas e tokens na Fase 2).
+  - Imagens importadas (desenhos à mão, fotos ou imagens de IA) são salvas na tabela `assets` por UUID (sem depender de caminhos do computador) e servidas por `/api/worlds/:id/assets/:assetId`.
+  - Tabelas `maps` e `map_markers` com UUID, `created_at` e `updated_at`; coordenadas `(x, y)` normalizadas (`0..1`) para o pino nunca sair do lugar com zoom ou tamanho de tela.
+  - Cada marcador aponta para uma entidade compartilhada da tabela `entities` (criada na hora ou ligada a uma entidade já existente), com painel lateral de edição automática, arrasto do pino no mapa e remoção com confirmação + **Desfazer**.
 
 ## 14. Fase 2: Atlas Web e mesas online
 

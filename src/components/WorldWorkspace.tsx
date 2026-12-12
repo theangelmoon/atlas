@@ -13,6 +13,7 @@ import {
 import { AtlasLogo } from "./AtlasLogo";
 import { compressCoverImage } from "./CreateWorldModal";
 import { DiceRollerPanel } from "./DiceRollerPanel";
+import { MapTab } from "./MapTab";
 import { ThemeSlider } from "./ThemeSlider";
 import type { ThemeStep } from "../theme";
 
@@ -56,6 +57,7 @@ export function WorldWorkspace({
   const [coverImage, setCoverImage] = useState<string | null>(world.coverImage);
   const [enabledTabs, setEnabledTabs] = useState<WorldTabId[]>(world.enabledTabs);
   const [activeTab, setActiveTab] = useState<ActiveTab>("visao_geral");
+  const [entityCount, setEntityCount] = useState<number>(world.entityCount);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -68,6 +70,7 @@ export function WorldWorkspace({
     setCoverPreset(world.coverPreset);
     setCoverImage(world.coverImage);
     setEnabledTabs(world.enabledTabs);
+    setEntityCount(world.entityCount);
     setActiveTab("visao_geral");
   }, [world.id]);
 
@@ -348,14 +351,15 @@ export function WorldWorkspace({
                   </div>
                   <div>
                     <span style={{ color: "var(--text-muted)" }}>Entidades registradas: </span>
-                    <strong>{world.entityCount}</strong>
+                    <strong>{entityCount}</strong>
                   </div>
                 </div>
 
                 <div className="stage-callout">
-                  <strong className="accent-link-text">Etapa 2 concluída:</strong> agora você já conta
-                  com o <strong>Rolador de dados</strong> na aba Dados e no botão flutuante em qualquer
-                  tela. Na <strong>Etapa 3</strong>, a aba <strong>Mapa</strong> ganha vida!
+                  <strong className="accent-link-text">Etapa 3 concluída:</strong> agora você pode
+                  importar mapas, navegar com zoom/arrasto e criar marcadores ligados às entidades
+                  compartilhadas do projeto. Na <strong>Etapa 4</strong>, chegam as{" "}
+                  <strong>Casas e facções</strong>!
                 </div>
               </section>
             </div>
@@ -398,6 +402,8 @@ export function WorldWorkspace({
               </div>
             </section>
           </>
+        ) : activeTab === "mapa" || activeTab === "locais_mapa" ? (
+          <MapTab worldId={world.id} onEntitiesCountChange={setEntityCount} />
         ) : activeTab === "dados" ? (
           <section className="panel-card">
             <div style={{ marginBottom: 18 }}>

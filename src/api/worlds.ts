@@ -1,5 +1,18 @@
 import type { StorageLocationInfo } from "../../shared/repository";
-import type { CreateWorldInput, UpdateWorldInput, WorldSummary } from "../types";
+import type {
+  CreateEntityInput,
+  CreateMapInput,
+  CreateMarkerInput,
+  CreateWorldInput,
+  MapMarker,
+  UpdateEntityInput,
+  UpdateMapInput,
+  UpdateMarkerInput,
+  UpdateWorldInput,
+  WorldEntity,
+  WorldMap,
+  WorldSummary,
+} from "../types";
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, {
@@ -60,4 +73,105 @@ export function restoreWorld(id: string): Promise<WorldSummary> {
   return request(`/api/worlds/${encodeURIComponent(id)}/restore`, {
     method: "POST",
   });
+}
+
+// Entities
+export function listEntities(worldId: string): Promise<{ entities: WorldEntity[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/entities`);
+}
+
+export function createEntity(worldId: string, input: CreateEntityInput): Promise<WorldEntity> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/entities`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateEntity(
+  worldId: string,
+  entityId: string,
+  input: UpdateEntityInput
+): Promise<WorldEntity> {
+  return request(
+    `/api/worlds/${encodeURIComponent(worldId)}/entities/${encodeURIComponent(entityId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+export function deleteEntity(worldId: string, entityId: string): Promise<{ deleted: boolean }> {
+  return request(
+    `/api/worlds/${encodeURIComponent(worldId)}/entities/${encodeURIComponent(entityId)}`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
+// Maps & markers
+export function listMaps(worldId: string): Promise<{ maps: WorldMap[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/maps`);
+}
+
+export function createMap(worldId: string, input: CreateMapInput): Promise<WorldMap> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/maps`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateMap(
+  worldId: string,
+  mapId: string,
+  input: UpdateMapInput
+): Promise<WorldMap> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/maps/${encodeURIComponent(mapId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteMap(worldId: string, mapId: string): Promise<{ deleted: boolean }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/maps/${encodeURIComponent(mapId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function createMarker(
+  worldId: string,
+  mapId: string,
+  input: CreateMarkerInput
+): Promise<MapMarker> {
+  return request(
+    `/api/worlds/${encodeURIComponent(worldId)}/maps/${encodeURIComponent(mapId)}/markers`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+export function updateMarker(
+  worldId: string,
+  markerId: string,
+  input: UpdateMarkerInput
+): Promise<MapMarker> {
+  return request(
+    `/api/worlds/${encodeURIComponent(worldId)}/markers/${encodeURIComponent(markerId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+export function deleteMarker(worldId: string, markerId: string): Promise<{ deleted: boolean }> {
+  return request(
+    `/api/worlds/${encodeURIComponent(worldId)}/markers/${encodeURIComponent(markerId)}`,
+    {
+      method: "DELETE",
+    }
+  );
 }

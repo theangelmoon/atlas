@@ -11,9 +11,11 @@
   },
   "dependencies": {
     "express": "^5.1.0",
+    "konva": "^10.14.0",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "react-konva": "^19.3.2"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",

@@ -1,8 +1,27 @@
-import type { CreateWorldInput, UpdateWorldInput, WorldSummary } from "./world.js";
+import type {
+  CreateEntityInput,
+  CreateMapInput,
+  CreateMarkerInput,
+  CreateWorldInput,
+  MapMarker,
+  UpdateEntityInput,
+  UpdateMapInput,
+  UpdateMarkerInput,
+  UpdateWorldInput,
+  WorldEntity,
+  WorldMap,
+  WorldSummary,
+} from "./world.js";
 
 export interface StorageLocationInfo {
   mode: "local-sqlite";
   folderPath: string;
+}
+
+export interface BinaryAsset {
+  id: string;
+  mimeType: string;
+  data: Buffer;
 }
 
 export interface WorldRepository {
@@ -13,4 +32,20 @@ export interface WorldRepository {
   deleteWorld(id: string): Promise<{ deletedId: string; name: string } | null>;
   restoreWorld(id: string): Promise<WorldSummary | null>;
   getStorageInfo(): Promise<StorageLocationInfo>;
+
+  // Shared entities
+  listEntities(worldId: string): Promise<WorldEntity[]>;
+  createEntity(worldId: string, input: CreateEntityInput): Promise<WorldEntity>;
+  updateEntity(worldId: string, entityId: string, input: UpdateEntityInput): Promise<WorldEntity | null>;
+  deleteEntity(worldId: string, entityId: string): Promise<boolean>;
+
+  // Maps & markers
+  listMaps(worldId: string): Promise<WorldMap[]>;
+  createMap(worldId: string, input: CreateMapInput): Promise<WorldMap>;
+  updateMap(worldId: string, mapId: string, input: UpdateMapInput): Promise<WorldMap | null>;
+  deleteMap(worldId: string, mapId: string): Promise<boolean>;
+  createMarker(worldId: string, mapId: string, input: CreateMarkerInput): Promise<MapMarker>;
+  updateMarker(worldId: string, markerId: string, input: UpdateMarkerInput): Promise<MapMarker | null>;
+  deleteMarker(worldId: string, markerId: string): Promise<boolean>;
+  getAsset(worldId: string, assetId: string): Promise<BinaryAsset | null>;
 }

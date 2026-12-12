@@ -14,7 +14,7 @@ export async function createAtlasServer(repositoryOrDir?: WorldRepository | stri
       ? new SqliteWorldRepository(repositoryOrDir)
       : repositoryOrDir;
 
-  app.use(express.json({ limit: "5mb" }));
+  app.use(express.json({ limit: "25mb" }));
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
@@ -101,6 +101,171 @@ export async function createAtlasServer(repositoryOrDir?: WorldRepository | stri
     } catch (err) {
       res.status(400).json({
         error: err instanceof Error ? err.message : "Erro ao restaurar projeto.",
+      });
+    }
+  });
+
+  // Assets
+  app.get("/api/worlds/:id/assets/:assetId", async (req, res) => {
+    try {
+      const asset = await repo.getAsset(req.params.id, req.params.assetId);
+      if (!asset) {
+        res.status(404).json({ error: "Imagem não encontrada." });
+        return;
+      }
+      res.setHeader("Content-Type", asset.mimeType);
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      res.send(asset.data);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao carregar imagem.",
+      });
+    }
+  });
+
+  // Shared entities
+  app.get("/api/worlds/:id/entities", async (req, res) => {
+    try {
+      const entities = await repo.listEntities(req.params.id);
+      res.json({ entities });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao listar entidades.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/entities", async (req, res) => {
+    try {
+      const created = await repo.createEntity(req.params.id, req.body ?? {});
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao criar entidade.",
+      });
+    }
+  });
+
+  app.patch("/api/worlds/:id/entities/:entityId", async (req, res) => {
+    try {
+      const updated = await repo.updateEntity(req.params.id, req.params.entityId, req.body ?? {});
+      if (!updated) {
+        res.status(404).json({ error: "Entidade não encontrada." });
+        return;
+      }
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao atualizar entidade.",
+      });
+    }
+  });
+
+  app.delete("/api/worlds/:id/entities/:entityId", async (req, res) => {
+    try {
+      const ok = await repo.deleteEntity(req.params.id, req.params.entityId);
+      if (!ok) {
+        res.status(404).json({ error: "Entidade não encontrada." });
+        return;
+      }
+      res.json({ deleted: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao apagar entidade.",
+      });
+    }
+  });
+
+  // Maps & markers
+  app.get("/api/worlds/:id/maps", async (req, res) => {
+    try {
+      const maps = await repo.listMaps(req.params.id);
+      res.json({ maps });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao carregar mapas.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/maps", async (req, res) => {
+    try {
+      const created = await repo.createMap(req.params.id, req.body ?? {});
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao importar mapa.",
+      });
+    }
+  });
+
+  app.patch("/api/worlds/:id/maps/:mapId", async (req, res) => {
+    try {
+      const updated = await repo.updateMap(req.params.id, req.params.mapId, req.body ?? {});
+      if (!updated) {
+        res.status(404).json({ error: "Mapa não encontrado." });
+        return;
+      }
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao atualizar mapa.",
+      });
+    }
+  });
+
+  app.delete("/api/worlds/:id/maps/:mapId", async (req, res) => {
+    try {
+      const ok = await repo.deleteMap(req.params.id, req.params.mapId);
+      if (!ok) {
+        res.status(404).json({ error: "Mapa não encontrado." });
+        return;
+      }
+      res.json({ deleted: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao apagar mapa.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/maps/:mapId/markers", async (req, res) => {
+    try {
+      const created = await repo.createMarker(req.params.id, req.params.mapId, req.body ?? {});
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao criar marcador.",
+      });
+    }
+  });
+
+  app.patch("/api/worlds/:id/markers/:markerId", async (req, res) => {
+    try {
+      const updated = await repo.updateMarker(req.params.id, req.params.markerId, req.body ?? {});
+      if (!updated) {
+        res.status(404).json({ error: "Marcador não encontrado." });
+        return;
+      }
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao atualizar marcador.",
+      });
+    }
+  });
+
+  app.delete("/api/worlds/:id/markers/:markerId", async (req, res) => {
+    try {
+      const ok = await repo.deleteMarker(req.params.id, req.params.markerId);
+      if (!ok) {
+        res.status(404).json({ error: "Marcador não encontrado." });
+        return;
+      }
+      res.json({ deleted: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao apagar marcador.",
       });
     }
   });

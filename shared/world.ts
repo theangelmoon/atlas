@@ -250,3 +250,121 @@ export const WORLD_KIND_LABELS: Record<WorldKind, string> = {
   teatro: "Peça de teatro",
   livro: "Livro",
 };
+
+export type EntityType = "local" | "casa" | "personagem" | "item" | "evento";
+
+export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
+  local: "Local",
+  casa: "Casa / Facção",
+  personagem: "Personagem",
+  item: "Item",
+  evento: "Evento",
+};
+
+export interface WorldEntity {
+  id: string;
+  type: EntityType;
+  name: string;
+  summary: string;
+  data: Record<string, string>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateEntityInput {
+  type?: EntityType;
+  name: string;
+  summary?: string;
+  data?: Record<string, string>;
+}
+
+export interface UpdateEntityInput {
+  type?: EntityType;
+  name?: string;
+  summary?: string;
+  data?: Record<string, string>;
+}
+
+export type PinType =
+  | "cidade"
+  | "casa"
+  | "regiao"
+  | "masmorra"
+  | "taverna"
+  | "porto"
+  | "ponto";
+
+export const PIN_TYPE_LABELS: Record<PinType, string> = {
+  cidade: "Cidade / Vila",
+  casa: "Sede de Casa / Castelo",
+  regiao: "Região / Reino",
+  masmorra: "Masmorra / Ruína",
+  taverna: "Taverna / Estabelecimento",
+  porto: "Porto / Passagem",
+  ponto: "Ponto de interesse",
+};
+
+export const MARKER_COLORS = [
+  { id: "azul", label: "Azul Atlas", hex: "#22a2e0" },
+  { id: "ouro", label: "Âmbar", hex: "#e5a93c" },
+  { id: "carmesim", label: "Carmesim", hex: "#e05363" },
+  { id: "esmeralda", label: "Esmeralda", hex: "#2ea86f" },
+  { id: "violeta", label: "Arcano", hex: "#9b72e8" },
+  { id: "claro", label: "Prata", hex: "#e5e7ea" },
+] as const;
+
+export interface MapMarker {
+  id: string;
+  mapId: string;
+  entityId: string | null;
+  x: number;
+  y: number;
+  pinType: PinType;
+  color: string;
+  createdAt: string;
+  updatedAt: string;
+  entity: WorldEntity | null;
+}
+
+export interface WorldMap {
+  id: string;
+  name: string;
+  imageAssetId: string;
+  imageUrl: string;
+  width: number;
+  height: number;
+  markers: MapMarker[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateMapInput {
+  name: string;
+  imageDataUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface UpdateMapInput {
+  name?: string;
+  imageDataUrl?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface CreateMarkerInput {
+  x: number;
+  y: number;
+  pinType?: PinType;
+  color?: string;
+  entityId?: string;
+  newEntity?: CreateEntityInput;
+}
+
+export interface UpdateMarkerInput {
+  x?: number;
+  y?: number;
+  pinType?: PinType;
+  color?: string;
+  entityId?: string | null;
+}
