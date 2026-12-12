@@ -47,6 +47,13 @@ export function getThemeLabel(step: ThemeStep): string {
 export function applyThemeLevel(step: ThemeStep): void {
   const normalized = normalizeThemeStep(step);
   const root = document.documentElement;
+  const colorScheme = normalized === 0 ? "only light" : "dark";
+
   root.setAttribute("data-theme", THEME_NAMES[normalized]);
-  root.style.colorScheme = normalized === 0 ? "light" : "dark";
+  root.style.colorScheme = colorScheme;
+
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) {
+    meta.setAttribute("content", colorScheme);
+  }
 }

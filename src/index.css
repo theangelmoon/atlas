@@ -1,5 +1,6 @@
 :root,
 :root[data-theme="escuro"] {
+  color-scheme: dark;
   --accent: #22a2e0;
   --accent-hover: #35b2ed;
   --accent-text: #49b8ed;
@@ -32,6 +33,7 @@
 }
 
 :root[data-theme="meio"] {
+  color-scheme: dark;
   --accent: #22a2e0;
   --accent-hover: #35b2ed;
   --accent-text: #66c7f4;
@@ -56,6 +58,7 @@
 }
 
 :root[data-theme="claro"] {
+  color-scheme: only light;
   --accent: #22a2e0;
   --accent-hover: #1b93ce;
   --accent-text: #0d6ea0;
