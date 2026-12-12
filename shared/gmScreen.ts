@@ -64,10 +64,18 @@ export interface QuickCreatureAttributes {
   car: number;
 }
 
+export type QuickAttackMode = "acerto" | "salvaguarda";
+export type QuickSaveAttr = "FOR" | "DES" | "CON" | "INT" | "SAB" | "CAR";
+
+export const QUICK_SAVE_ATTRS: QuickSaveAttr[] = ["FOR", "DES", "CON", "INT", "SAB", "CAR"];
+
 export interface QuickCreatureAttack {
   id: string;
   name: string;
+  mode?: QuickAttackMode;
   attackBonus: number;
+  saveDc?: number;
+  saveAttr?: QuickSaveAttr;
   damageExpr: string;
 }
 
@@ -312,7 +320,10 @@ export const BUILT_IN_QUICK_CREATURE_TEMPLATES: QuickCreatureTemplate[] = [
       {
         id: "00000000-0000-4000-8000-000000000206",
         name: "Rajada arcana / Sopro",
+        mode: "salvaguarda",
         attackBonus: 6,
+        saveDc: 15,
+        saveAttr: "DES",
         damageExpr: "3d6+3",
       },
     ],
@@ -404,7 +415,12 @@ export function duplicateCreatureWithNumbering(
     attacks: base.attacks.map((attack) => ({
       id: generateGmUuid(),
       name: attack.name.trim() || "Ataque",
+      mode: attack.mode === "salvaguarda" ? "salvaguarda" : "acerto",
       attackBonus: Math.trunc(attack.attackBonus),
+      saveDc: Math.max(1, Math.trunc(attack.saveDc ?? 13)),
+      saveAttr: QUICK_SAVE_ATTRS.includes(attack.saveAttr as QuickSaveAttr)
+        ? (attack.saveAttr as QuickSaveAttr)
+        : "DES",
       damageExpr: attack.damageExpr.trim() || "1d6",
     })),
     notes: base.notes.trim(),
@@ -571,11 +587,21 @@ export function applyAcToSheetSections(
   }));
 }
 
+export function formatQuickAttackShort(attack: QuickCreatureAttack): string {
+  if (attack.mode === "salvaguarda") {
+    const dc = attack.saveDc ?? 13;
+    const attr = attack.saveAttr ?? "DES";
+    return `CD ${dc} ${attr} · ${attack.damageExpr}`;
+  }
+  const bonus = attack.attackBonus >= 0 ? `+${attack.attackBonus}` : `${attack.attackBonus}`;
+  return `${bonus} · ${attack.damageExpr}`;
+}
+
 export function formatQuickCreatureAsEntitySummary(creature: QuickCreature): string {
   const attacksText =
     creature.attacks.length > 0
       ? `Ataques: ${creature.attacks
-          .map((a) => `${a.name} (+${a.attackBonus}, ${a.damageExpr})`)
+          .map((a) => `${a.name} (${formatQuickAttackShort(a)})`)
           .join("; ")}.`
       : "";
   return `PV ${creature.hpMax} · CA ${creature.ac}. ${attacksText}`.trim();
@@ -588,8 +614,10 @@ export function formatQuickCreatureAsEntityNotes(creature: QuickCreature): strin
     creature.attacks.length > 0
       ? [
           "Ataques:",
-          ...creature.attacks.map(
-            (a) => `- ${a.name}: +${a.attackBonus} para acertar, dano ${a.damageExpr}`
+          ...creature.attacks.map((a) =>
+            a.mode === "salvaguarda"
+              ? `- ${a.name}: Salvaguarda CD ${a.saveDc ?? 13} ${a.saveAttr ?? "DES"}, dano ${a.damageExpr}`
+              : `- ${a.name}: +${a.attackBonus} para acertar, dano ${a.damageExpr}`
           ),
         ].join("\n")
       : "";

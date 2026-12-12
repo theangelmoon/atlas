@@ -303,6 +303,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - **Não reescreva o que já funciona** sem necessidade. Não mude a stack sem perguntar.
 - **Quando houver mais de um caminho**, apresente no máximo duas opções, com uma recomendação clara.
 - **Se errar ou travar**, diga o que aconteceu de forma honesta e proponha a correção.
+- **Testes e comandos com limite de tempo.** Nunca rodar testes ou comandos sem limite de tempo; usar sempre modo sem *watch*; se algo passar de 5 minutos, parar e avisar o usuário.
 - **Mantenha este arquivo atualizado** com as decisões tomadas e o que já foi feito (seção abaixo).
 
 ## 13. Registro de progresso

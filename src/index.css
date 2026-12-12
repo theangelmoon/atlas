@@ -3831,12 +3831,41 @@ code {
 
 .gm-attack-edit-row {
   display: grid;
-  grid-template-columns: 1.6fr 0.8fr 1fr auto;
+  grid-template-columns: 1.4fr 1.05fr 1.25fr 0.85fr auto;
   gap: 8px;
   align-items: end;
 }
 
-@media (max-width: 640px) {
+.gm-save-pair {
+  display: grid;
+  grid-template-columns: 0.9fr 1fr;
+  gap: 6px;
+}
+
+.gm-inline-location-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+}
+
+.gm-improv-local-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.gm-improv-local-input {
+  width: 210px;
+  padding: 5px 8px;
+  font-size: 0.84rem;
+}
+
+@media (max-width: 720px) {
   .gm-attack-edit-row {
     grid-template-columns: 1fr 1fr;
   }

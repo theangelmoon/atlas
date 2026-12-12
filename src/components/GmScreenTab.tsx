@@ -49,6 +49,7 @@ import {
   applyHpToSheetSections,
   duplicateCreatureWithNumbering,
   formatAttributeModifier,
+  formatQuickAttackShort,
   generateGmUuid,
   instantiateQuickCreatureFromTemplate,
   parseSheetCombatSnapshot,
@@ -123,6 +124,8 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
   const [notesDraft, setNotesDraft] = useState("");
   const [customTagDraft, setCustomTagDraft] = useState("");
   const [addingLocationLevel, setAddingLocationLevel] = useState(false);
+  const [improvisedLocalName, setImprovisedLocalName] = useState("");
+  const [creatingImprovisedLocal, setCreatingImprovisedLocal] = useState(false);
 
   // Drawers / modals (stay inside Escudo do Mestre)
   const [openEntityId, setOpenEntityId] = useState<string | null>(null);
@@ -140,7 +143,16 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
 
   // Last attack roll feedback per creature card
   const [creatureLastRoll, setCreatureLastRoll] = useState<
-    Record<string, { attackName: string; hitTotal: number; damageTotal: number }>
+    Record<
+      string,
+      {
+        attackName: string;
+        mode: "acerto" | "salvaguarda";
+        hitTotal?: number;
+        saveLabel?: string;
+        damageTotal: number;
+      }
+    >
   >({});
 
   // Drag & drop panel reordering + pin-sheet drag
@@ -588,6 +600,24 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
 
   function handleRollCreatureAttack(creature: QuickCreature, attack: QuickCreatureAttack) {
     try {
+      if (attack.mode === "salvaguarda") {
+        const saveLabel = `CD ${attack.saveDc ?? 13} ${attack.saveAttr ?? "DES"}`;
+        const dmgResult = rollExpression(
+          attack.damageExpr || "1d6",
+          `${creature.name} — ${attack.name} (${saveLabel})`
+        );
+        setCreatureLastRoll((prev) => ({
+          ...prev,
+          [creature.id]: {
+            attackName: attack.name,
+            mode: "salvaguarda",
+            saveLabel,
+            damageTotal: dmgResult.total,
+          },
+        }));
+        return;
+      }
+
       const hitExpr =
         attack.attackBonus >= 0 ? `1d20+${attack.attackBonus}` : `1d20${attack.attackBonus}`;
       const hitResult = rollExpression(hitExpr, `${creature.name} — ${attack.name} (Acerto)`);
@@ -599,12 +629,36 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
         ...prev,
         [creature.id]: {
           attackName: attack.name,
+          mode: "acerto",
           hitTotal: hitResult.total,
           damageTotal: dmgResult.total,
         },
       }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Expressão de dano inválida neste ataque.");
+    }
+  }
+
+  async function handleCreateImprovisedLocation() {
+    const clean = improvisedLocalName.trim();
+    if (!clean || !gmState) return;
+    try {
+      setCreatingImprovisedLocal(true);
+      const created = await createEntity(worldId, {
+        type: "local",
+        name: clean,
+        summary: "Local improvisado durante a sessão.",
+      });
+      setEntities((prev) => [...prev, created]);
+      onEntitiesCountChange?.(entities.length + 1);
+      setImprovisedLocalName("");
+      setAddingLocationLevel(false);
+      await handleAppendLocationLevel(created.id);
+      flashNotice(`Local "${created.name}" criado e selecionado.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao criar local de improviso.");
+    } finally {
+      setCreatingImprovisedLocal(false);
     }
   }
 
@@ -1232,16 +1286,15 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
                               type="button"
                               className="gm-attack-roll-btn"
                               onClick={() => handleRollCreatureAttack(creature, attack)}
-                              title="Clique para rolar acerto + dano automaticamente"
+                              title={
+                                attack.mode === "salvaguarda"
+                                  ? "Clique para rolar o dano (teste de salvaguarda)"
+                                  : "Clique para rolar acerto + dano automaticamente"
+                              }
                             >
                               <Swords size={13} />
                               <strong>{attack.name}</strong>
-                              <span>
-                                {attack.attackBonus >= 0
-                                  ? `+${attack.attackBonus}`
-                                  : attack.attackBonus}{" "}
-                                · {attack.damageExpr}
-                              </span>
+                              <span>{formatQuickAttackShort(attack)}</span>
                             </button>
                           ))}
                         </div>
@@ -1250,7 +1303,11 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
                       {lastRoll && (
                         <div className="gm-creature-roll-result">
                           <span>{lastRoll.attackName}:</span>
-                          <strong>Acerto {lastRoll.hitTotal}</strong>
+                          {lastRoll.mode === "salvaguarda" ? (
+                            <strong>{lastRoll.saveLabel}</strong>
+                          ) : (
+                            <strong>Acerto {lastRoll.hitTotal}</strong>
+                          )}
                           <span>·</span>
                           <strong>Dano {lastRoll.damageTotal}</strong>
                         </div>
@@ -1555,33 +1612,80 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
             )}
 
             {addingLocationLevel ? (
-              <select
-                className="select-input gm-inline-loc-select"
-                autoFocus
-                defaultValue=""
-                onBlur={() => setAddingLocationLevel(false)}
-                onChange={(e) => {
-                  if (e.target.value) {
-                    void handleAppendLocationLevel(e.target.value);
-                  }
-                }}
-              >
-                <option value="">Escolher sub-local...</option>
-                {entities.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.name} ({ENTITY_TYPE_LABELS[e.type]})
-                  </option>
-                ))}
-              </select>
+              <div className="gm-inline-location-box">
+                {entities.length > 0 && (
+                  <select
+                    className="select-input gm-inline-loc-select"
+                    defaultValue=""
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        void handleAppendLocationLevel(e.target.value);
+                      }
+                    }}
+                  >
+                    <option value="">
+                      {locationChain.length === 0
+                        ? "Escolher local existente..."
+                        : "Escolher sub-local existente..."}
+                    </option>
+                    {entities.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name} ({ENTITY_TYPE_LABELS[e.type]})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <div className="gm-improv-local-row">
+                  <input
+                    className="text-input gm-improv-local-input"
+                    autoFocus
+                    placeholder={
+                      locationChain.length === 0
+                        ? "Ou criar local de improviso..."
+                        : "Ou criar sub-local de improviso..."
+                    }
+                    value={improvisedLocalName}
+                    onChange={(e) => setImprovisedLocalName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleCreateImprovisedLocation();
+                      } else if (e.key === "Escape") {
+                        setAddingLocationLevel(false);
+                        setImprovisedLocalName("");
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="primary-button gm-mini-btn"
+                    disabled={!improvisedLocalName.trim() || creatingImprovisedLocal}
+                    onClick={() => void handleCreateImprovisedLocation()}
+                  >
+                    {creatingImprovisedLocal ? "Criando..." : "Criar e usar"}
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    onClick={() => {
+                      setAddingLocationLevel(false);
+                      setImprovisedLocalName("");
+                    }}
+                    aria-label="Cancelar adição de local"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              </div>
             ) : (
               !gmState.narrationMode && (
                 <button
                   type="button"
                   className="ghost-button gm-mini-btn"
                   onClick={() => setAddingLocationLevel(true)}
-                  disabled={entities.length === 0}
                 >
-                  <Plus size={13} /> Sub-local
+                  <Plus size={13} /> {locationChain.length === 0 ? "Local" : "Sub-local"}
                 </button>
               )
             )}

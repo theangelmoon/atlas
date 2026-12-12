@@ -26,6 +26,7 @@ import {
   type QuickCreatureAttack,
   type QuickCreatureAttributes,
   type QuickCreatureTemplate,
+  type QuickSaveAttr,
   type UpdateGmScreenInput,
 } from "../shared/gmScreen.js";
 import {
@@ -813,15 +814,25 @@ function normalizeQuickCreatureAttributes(raw: Partial<QuickCreatureAttributes> 
 
 function normalizeQuickCreatureAttacks(raw: unknown): QuickCreatureAttack[] {
   if (!Array.isArray(raw)) return [];
+  const validSaveAttrs = new Set(["FOR", "DES", "CON", "INT", "SAB", "CAR"]);
   return raw.map((item) => {
     const rec = (item && typeof item === "object" ? item : {}) as Partial<QuickCreatureAttack>;
     return {
       id: typeof rec.id === "string" && UUID_RE.test(rec.id) ? rec.id : crypto.randomUUID(),
       name: typeof rec.name === "string" && rec.name.trim() ? rec.name.trim() : "Ataque",
+      mode: rec.mode === "salvaguarda" ? "salvaguarda" : "acerto",
       attackBonus:
         typeof rec.attackBonus === "number" && Number.isFinite(rec.attackBonus)
           ? Math.trunc(rec.attackBonus)
           : 0,
+      saveDc:
+        typeof rec.saveDc === "number" && Number.isFinite(rec.saveDc)
+          ? Math.max(1, Math.trunc(rec.saveDc))
+          : 13,
+      saveAttr:
+        typeof rec.saveAttr === "string" && validSaveAttrs.has(rec.saveAttr)
+          ? (rec.saveAttr as QuickSaveAttr)
+          : "DES",
       damageExpr:
         typeof rec.damageExpr === "string" && rec.damageExpr.trim() ? rec.damageExpr.trim() : "1d6",
     };

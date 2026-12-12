@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { BookmarkPlus, Plus, Trash2, Users, X } from "lucide-react";
 import {
+  QUICK_SAVE_ATTRS,
   formatAttributeModifier,
   generateGmUuid,
   getNextNumberedCreatureNames,
@@ -9,6 +10,7 @@ import {
   type QuickCreatureAttack,
   type QuickCreatureAttributes,
   type QuickCreatureTemplate,
+  type QuickSaveAttr,
 } from "../../shared/gmScreen";
 
 interface QuickCreatureModalProps {
@@ -74,7 +76,7 @@ export function QuickCreatureModal({
       ? editingCreature.attacks.map((a) => ({ ...a }))
       : firstTemplate
         ? firstTemplate.attacks.map((a) => ({ ...a, id: generateGmUuid() }))
-        : [{ id: generateGmUuid(), name: "Ataque básico", attackBonus: 3, damageExpr: "1d6+1" }]
+        : [{ id: generateGmUuid(), name: "Ataque básico", mode: "acerto", attackBonus: 3, saveDc: 13, saveAttr: "DES", damageExpr: "1d6+1" }]
   );
   const [notes, setNotes] = useState(
     editingCreature ? editingCreature.notes : firstTemplate?.notes ?? ""
@@ -105,7 +107,15 @@ export function QuickCreatureModal({
   function handleAddAttack() {
     setAttacks((prev) => [
       ...prev,
-      { id: generateGmUuid(), name: "Novo ataque", attackBonus: 3, damageExpr: "1d6+1" },
+      {
+        id: generateGmUuid(),
+        name: "Novo ataque",
+        mode: "acerto",
+        attackBonus: 3,
+        saveDc: 13,
+        saveAttr: "DES",
+        damageExpr: "1d6+1",
+      },
     ]);
   }
 
@@ -159,7 +169,12 @@ export function QuickCreatureModal({
       .map((a) => ({
         id: a.id || generateGmUuid(),
         name: a.name.trim(),
+        mode: a.mode === "salvaguarda" ? "salvaguarda" : "acerto",
         attackBonus: Math.trunc(Number(a.attackBonus) || 0),
+        saveDc: Math.max(1, Math.trunc(Number(a.saveDc) || 13)),
+        saveAttr: QUICK_SAVE_ATTRS.includes(a.saveAttr as QuickSaveAttr)
+          ? (a.saveAttr as QuickSaveAttr)
+          : "DES",
         damageExpr: a.damageExpr.trim() || "1d6",
       }));
 
@@ -352,55 +367,118 @@ export function QuickCreatureModal({
             <div className="field-group" style={{ marginTop: 14 }}>
               <div className="gm-section-inline-head">
                 <span className="field-label" style={{ marginBottom: 0 }}>
-                  Ataques (1 clique rola acerto + dano)
+                  Ataques e habilidades (1 clique rola na hora)
                 </span>
                 <button type="button" className="ghost-button" onClick={handleAddAttack}>
                   <Plus size={14} /> Adicionar ataque
                 </button>
               </div>
               <div className="gm-attacks-edit-list">
-                {attacks.map((attack) => (
-                  <div key={attack.id} className="gm-attack-edit-row">
-                    <input
-                      className="text-input"
-                      placeholder="Nome do ataque (ex.: Cimitarra)"
-                      value={attack.name}
-                      onChange={(e) => handleUpdateAttack(attack.id, { name: e.target.value })}
-                    />
-                    <label className="gm-mini-labeled">
-                      <span>Acerto +</span>
-                      <input
-                        type="number"
-                        className="text-input"
-                        value={attack.attackBonus}
-                        onChange={(e) =>
-                          handleUpdateAttack(attack.id, {
-                            attackBonus: Number.parseInt(e.target.value, 10) || 0,
-                          })
-                        }
-                      />
-                    </label>
-                    <label className="gm-mini-labeled">
-                      <span>Dano</span>
-                      <input
-                        className="text-input"
-                        placeholder="1d6+2"
-                        value={attack.damageExpr}
-                        onChange={(e) =>
-                          handleUpdateAttack(attack.id, { damageExpr: e.target.value })
-                        }
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      onClick={() => handleRemoveAttack(attack.id)}
-                      aria-label="Remover ataque"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
+                {attacks.map((attack) => {
+                  const isSave = attack.mode === "salvaguarda";
+                  return (
+                    <div key={attack.id} className="gm-attack-edit-row">
+                      <label className="gm-mini-labeled">
+                        <span>Nome</span>
+                        <input
+                          className="text-input"
+                          placeholder="Nome (ex.: Cimitarra ou Sopro)"
+                          value={attack.name}
+                          onChange={(e) => handleUpdateAttack(attack.id, { name: e.target.value })}
+                        />
+                      </label>
+
+                      <label className="gm-mini-labeled">
+                        <span>Tipo</span>
+                        <select
+                          className="select-input"
+                          value={isSave ? "salvaguarda" : "acerto"}
+                          onChange={(e) =>
+                            handleUpdateAttack(attack.id, {
+                              mode: e.target.value === "salvaguarda" ? "salvaguarda" : "acerto",
+                              saveDc: attack.saveDc ?? 13,
+                              saveAttr: attack.saveAttr ?? "DES",
+                            })
+                          }
+                        >
+                          <option value="acerto">Acerto (+)</option>
+                          <option value="salvaguarda">Salvaguarda (CD)</option>
+                        </select>
+                      </label>
+
+                      {isSave ? (
+                        <div className="gm-save-pair">
+                          <label className="gm-mini-labeled">
+                            <span>CD</span>
+                            <input
+                              type="number"
+                              min={1}
+                              className="text-input"
+                              value={attack.saveDc ?? 13}
+                              onChange={(e) =>
+                                handleUpdateAttack(attack.id, {
+                                  saveDc: Math.max(1, Number.parseInt(e.target.value, 10) || 13),
+                                })
+                              }
+                            />
+                          </label>
+                          <label className="gm-mini-labeled">
+                            <span>Atributo</span>
+                            <select
+                              className="select-input"
+                              value={attack.saveAttr ?? "DES"}
+                              onChange={(e) =>
+                                handleUpdateAttack(attack.id, {
+                                  saveAttr: e.target.value as QuickSaveAttr,
+                                })
+                              }
+                            >
+                              {QUICK_SAVE_ATTRS.map((attr) => (
+                                <option key={attr} value={attr}>
+                                  {attr}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                      ) : (
+                        <label className="gm-mini-labeled">
+                          <span>Acerto +</span>
+                          <input
+                            type="number"
+                            className="text-input"
+                            value={attack.attackBonus}
+                            onChange={(e) =>
+                              handleUpdateAttack(attack.id, {
+                                attackBonus: Number.parseInt(e.target.value, 10) || 0,
+                              })
+                            }
+                          />
+                        </label>
+                      )}
+
+                      <label className="gm-mini-labeled">
+                        <span>Dano</span>
+                        <input
+                          className="text-input"
+                          placeholder="1d6+2"
+                          value={attack.damageExpr}
+                          onChange={(e) =>
+                            handleUpdateAttack(attack.id, { damageExpr: e.target.value })
+                          }
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={() => handleRemoveAttack(attack.id)}
+                        aria-label="Remover ataque"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
