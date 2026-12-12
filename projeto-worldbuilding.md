@@ -332,7 +332,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
   - **Camada compartilhada e isolamento de dados (14.1):** os tipos e regras dos projetos ficam em `shared/`, separados da interface (`src/`) e do banco (`server/`). O acesso ao banco segue o contrato `WorldRepository` (`shared/repository.ts`), implementado hoje pelo SQLite local (`SqliteWorldRepository`).
   - **UUIDs e datas em todo registro (14.1):** cada projeto, entidade, relação e mídia (`assets`) recebe um UUID v4 gerado com `crypto.randomUUID()` e guarda `created_at` e `updated_at`. Projetos criados antes desta atualização são convertidos automaticamente para UUID ao abrir, sem perda de dados.
   - **Três tipos de projeto:** Campanha de RPG, Peça de teatro e Livro, cada um com suas abas padrão configuráveis.
-  - **Identidade visual e tema:** cor principal azul `#22a2e0`, secundária `#e5e7ea`, logotipo minimalista em rosa dos ventos (`public/atlas-logo.svg`, `public/atlas-favicon.svg`, PNGs e `.ico`) e slider contínuo de tema claro/escuro com preferência salva no navegador.
+  - **Identidade visual e tema:** cor principal azul `#22a2e0`, secundária `#e5e7ea`, logotipo minimalista em rosa dos ventos (`public/atlas-logo.svg`, `public/atlas-favicon.svg`, PNGs e `.ico`) e slider de tema com 3 posições fixas (Tema claro, Meio-termo e Tema escuro) e preferência salva no navegador.
 
 ## 14. Fase 2: Atlas Web e mesas online
 
