@@ -1,4 +1,13 @@
 import type {
+  CharacterSheet,
+  DeletedSheetSnapshot,
+  SheetPortraitCrop,
+  SheetRole,
+  SheetSection,
+  SheetTemplate,
+  StorySection,
+} from "./sheets.js";
+import type {
   CreateEntityInput,
   CreateMapInput,
   CreateMarkerInput,
@@ -25,6 +34,33 @@ export interface BinaryAsset {
   id: string;
   mimeType: string;
   data: Buffer;
+}
+
+export interface CreateSheetInput {
+  name: string;
+  role: SheetRole;
+  templateId?: string;
+  entityId?: string | null;
+  createLinkedEntity?: boolean;
+}
+
+export interface UpdateSheetInput {
+  name?: string;
+  role?: SheetRole;
+  systemName?: string;
+  entityId?: string | null;
+  imageDataUrl?: string | null;
+  portraitCrop?: SheetPortraitCrop;
+  sections?: SheetSection[];
+  storySections?: StorySection[];
+}
+
+export interface CreateSheetTemplateInput {
+  name: string;
+  description?: string;
+  systemName: string;
+  sections: SheetSection[];
+  storySections: StorySection[];
 }
 
 export interface WorldRepository {
@@ -56,4 +92,16 @@ export interface WorldRepository {
   updateMarker(worldId: string, markerId: string, input: UpdateMarkerInput): Promise<MapMarker | null>;
   deleteMarker(worldId: string, markerId: string): Promise<boolean>;
   getAsset(worldId: string, assetId: string): Promise<BinaryAsset | null>;
+
+  // Character sheets & templates
+  listSheets(worldId: string): Promise<CharacterSheet[]>;
+  getSheet(worldId: string, sheetId: string): Promise<CharacterSheet | null>;
+  createSheet(worldId: string, input: CreateSheetInput): Promise<CharacterSheet>;
+  updateSheet(worldId: string, sheetId: string, input: UpdateSheetInput): Promise<CharacterSheet | null>;
+  deleteSheet(worldId: string, sheetId: string): Promise<DeletedSheetSnapshot | null>;
+  restoreSheet(worldId: string, snapshot: DeletedSheetSnapshot): Promise<CharacterSheet>;
+
+  listSheetTemplates(worldId: string): Promise<SheetTemplate[]>;
+  createSheetTemplate(worldId: string, input: CreateSheetTemplateInput): Promise<SheetTemplate>;
+  deleteSheetTemplate(worldId: string, templateId: string): Promise<boolean>;
 }

@@ -16,6 +16,7 @@ import { DiceRollerPanel } from "./DiceRollerPanel";
 import { EntitiesDirectory } from "./EntitiesDirectory";
 import { EntityCollectionTab } from "./EntityCollectionTab";
 import { MapTab } from "./MapTab";
+import { SheetsTab } from "./SheetsTab";
 import { ThemeSlider } from "./ThemeSlider";
 import type { ThemeStep } from "../theme";
 
@@ -361,10 +362,10 @@ export function WorldWorkspace({
                 </div>
 
                 <div className="stage-callout">
-                  <strong className="accent-link-text">Etapa 4 concluída:</strong> agora você pode
-                  ver e editar todas as entidades abaixo e explorar as cartas e teias nas abas{" "}
-                  <strong>Casas e facções</strong> e <strong>Personagens</strong>. Na{" "}
-                  <strong>Etapa 5</strong>, chegam as <strong>Fichas de personagem</strong>!
+                  <strong className="accent-link-text">Etapa 5 concluída:</strong> agora você já
+                  pode criar e personalizar <strong>Fichas de personagem</strong> (com D&D 5e SRD 5.1,
+                  campos calculados, rolagem integrada e aba História ligada ao mundo). Na{" "}
+                  <strong>Etapa 6</strong>, chega o <strong>Escudo do Mestre</strong>!
                 </div>
               </section>
             </div>
@@ -423,6 +424,8 @@ export function WorldWorkspace({
             entityType="personagem"
             onEntitiesCountChange={setEntityCount}
           />
+        ) : activeTab === "fichas" ? (
+          <SheetsTab worldId={world.id} onEntitiesCountChange={setEntityCount} />
         ) : activeTab === "dados" ? (
           <section className="panel-card">
             <div style={{ marginBottom: 18 }}>

@@ -1,4 +1,14 @@
-import type { StorageLocationInfo } from "../../shared/repository";
+import type {
+  CreateSheetInput,
+  CreateSheetTemplateInput,
+  StorageLocationInfo,
+  UpdateSheetInput,
+} from "../../shared/repository";
+import type {
+  CharacterSheet,
+  DeletedSheetSnapshot,
+  SheetTemplate,
+} from "../../shared/sheets";
 import type {
   CreateEntityInput,
   CreateMapInput,
@@ -210,6 +220,78 @@ export function updateMarker(
 export function deleteMarker(worldId: string, markerId: string): Promise<{ deleted: boolean }> {
   return request(
     `/api/worlds/${encodeURIComponent(worldId)}/markers/${encodeURIComponent(markerId)}`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
+// Character sheets & templates
+export function listSheets(worldId: string): Promise<{ sheets: CharacterSheet[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/sheets`);
+}
+
+export function getSheet(worldId: string, sheetId: string): Promise<CharacterSheet> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/sheets/${encodeURIComponent(sheetId)}`);
+}
+
+export function createSheet(worldId: string, input: CreateSheetInput): Promise<CharacterSheet> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/sheets`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateSheet(
+  worldId: string,
+  sheetId: string,
+  input: UpdateSheetInput
+): Promise<CharacterSheet> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/sheets/${encodeURIComponent(sheetId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteSheet(
+  worldId: string,
+  sheetId: string
+): Promise<{ deleted: boolean; snapshot: DeletedSheetSnapshot }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/sheets/${encodeURIComponent(sheetId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function restoreSheet(
+  worldId: string,
+  snapshot: DeletedSheetSnapshot
+): Promise<CharacterSheet> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/sheets/restore`, {
+    method: "POST",
+    body: JSON.stringify(snapshot),
+  });
+}
+
+export function listSheetTemplates(worldId: string): Promise<{ templates: SheetTemplate[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/sheet-templates`);
+}
+
+export function createSheetTemplate(
+  worldId: string,
+  input: CreateSheetTemplateInput
+): Promise<SheetTemplate> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/sheet-templates`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteSheetTemplate(
+  worldId: string,
+  templateId: string
+): Promise<{ deleted: boolean }> {
+  return request(
+    `/api/worlds/${encodeURIComponent(worldId)}/sheet-templates/${encodeURIComponent(templateId)}`,
     {
       method: "DELETE",
     }

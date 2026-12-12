@@ -313,7 +313,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - [x] Etapa 2
 - [x] Etapa 3
 - [x] Etapa 4
-- [ ] Etapa 5
+- [x] Etapa 5
 - [ ] Etapa 6
 - [ ] Etapa 7
 - [ ] Etapa 8
@@ -347,6 +347,12 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - **Etapa 4 (Entidades básicas, aba Casas e facções e aba Personagens):**
   - Diretório **Entidades deste mundo** integrado à aba **Visão geral** para listar, buscar, filtrar por tipo, criar, editar e apagar qualquer entidade do projeto (com confirmação e **Desfazer** que restaura UUID, imagem, relações e vínculos do mapa).
   - Abas **Casas e facções** e **Personagens** construídas com o componente compartilhado `EntityCollectionTab` em modo **Cartas** (retrato/brasão circular com recorte, tamanho ajustável, snap no centro e transparência PNG sobre a cor escolhida, lema/objetivo, perguntas curtas opcionais e relações) e modo **Teia de relações / alianças e rivalidades** interativa em `Konva`.
+
+- **Etapa 5 (Fichas de personagem):**
+  - Módulo de fichas, fórmulas e templates independente da interface em `shared/sheets.ts` (reaproveitável no Escudo do Mestre e na futura versão web, conforme a seção 14.1), usando `expr-eval` para avaliar campos calculados em cascata.
+  - Suporte aos 7 tipos de campo (texto curto, texto longo, número, caixa de marcar, lista, barra atual/máximo e campo calculado), com criação, renomeação, reordenação e exclusão de seções e campos.
+  - Aba interna **História** (História do personagem, Personalidade, Aparência descrita e seções personalizadas) com retrato circular, menções `[[Nome]]` e sincronização com a entidade de personagem vinculada no mundo.
+  - Template de **D&D 5e (SRD 5.1, CC-BY 4.0)** incluído com atributos, bônus de proficiência, salvaguardas, 18 perícias, ataques, magias e rolagem integrada ao Rolador de dados; mais sistema de templates próprios salvos no SQLite (`sheet_templates` e `character_sheets`).
   - Recomendações de resolução exibidas nos envios de imagem (capa: `900×450 px`, mapa: `1600×900` a `2400×1600 px`, brasão/retrato: `512×512 px`).
   - Ficha compartilhada (`EntityDetailDrawer`) que sincroniza automaticamente menções `[[Nome]]` para criar vínculos na tabela `relations` e permite navegar clicando nas entidades ligadas.
 

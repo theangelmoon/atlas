@@ -319,6 +319,122 @@ export async function createAtlasServer(repositoryOrDir?: WorldRepository | stri
     }
   });
 
+  // Character sheets & templates
+  app.get("/api/worlds/:id/sheets", async (req, res) => {
+    try {
+      const sheets = await repo.listSheets(req.params.id);
+      res.json({ sheets });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao listar fichas.",
+      });
+    }
+  });
+
+  app.get("/api/worlds/:id/sheets/:sheetId", async (req, res) => {
+    try {
+      const sheet = await repo.getSheet(req.params.id, req.params.sheetId);
+      if (!sheet) {
+        res.status(404).json({ error: "Ficha não encontrada." });
+        return;
+      }
+      res.json(sheet);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao carregar ficha.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/sheets", async (req, res) => {
+    try {
+      const created = await repo.createSheet(req.params.id, req.body ?? {});
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao criar ficha.",
+      });
+    }
+  });
+
+  app.patch("/api/worlds/:id/sheets/:sheetId", async (req, res) => {
+    try {
+      const updated = await repo.updateSheet(req.params.id, req.params.sheetId, req.body ?? {});
+      if (!updated) {
+        res.status(404).json({ error: "Ficha não encontrada." });
+        return;
+      }
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao salvar ficha.",
+      });
+    }
+  });
+
+  app.delete("/api/worlds/:id/sheets/:sheetId", async (req, res) => {
+    try {
+      const snapshot = await repo.deleteSheet(req.params.id, req.params.sheetId);
+      if (!snapshot) {
+        res.status(404).json({ error: "Ficha não encontrada." });
+        return;
+      }
+      res.json({ deleted: true, snapshot });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao apagar ficha.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/sheets/restore", async (req, res) => {
+    try {
+      const restored = await repo.restoreSheet(req.params.id, req.body);
+      res.status(201).json(restored);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao restaurar ficha.",
+      });
+    }
+  });
+
+  app.get("/api/worlds/:id/sheet-templates", async (req, res) => {
+    try {
+      const templates = await repo.listSheetTemplates(req.params.id);
+      res.json({ templates });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao listar templates.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/sheet-templates", async (req, res) => {
+    try {
+      const created = await repo.createSheetTemplate(req.params.id, req.body ?? {});
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao salvar template.",
+      });
+    }
+  });
+
+  app.delete("/api/worlds/:id/sheet-templates/:templateId", async (req, res) => {
+    try {
+      const ok = await repo.deleteSheetTemplate(req.params.id, req.params.templateId);
+      if (!ok) {
+        res.status(404).json({ error: "Template não encontrado." });
+        return;
+      }
+      res.json({ deleted: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao apagar template.",
+      });
+    }
+  });
+
   if (isProduction) {
     const distDir = path.resolve(process.cwd(), "dist");
     app.use(express.static(distDir));

@@ -10,6 +10,7 @@
     "start": "node --import tsx server/index.ts"
   },
   "dependencies": {
+    "expr-eval": "^2.0.2",
     "express": "^5.1.0",
     "konva": "^10.14.0",
     "lucide-react": "^0.475.0",

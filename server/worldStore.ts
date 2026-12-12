@@ -2,7 +2,26 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { BinaryAsset, StorageLocationInfo, WorldRepository } from "../shared/repository.js";
+import type {
+  BinaryAsset,
+  CreateSheetInput,
+  CreateSheetTemplateInput,
+  StorageLocationInfo,
+  UpdateSheetInput,
+  WorldRepository,
+} from "../shared/repository.js";
+import {
+  createDnd5eTemplate,
+  getBuiltInSheetTemplates,
+  instantiateSheetFromTemplate,
+  type CharacterSheet,
+  type DeletedSheetSnapshot,
+  type SheetPortraitCrop,
+  type SheetRole,
+  type SheetSection,
+  type SheetTemplate,
+  type StorySection,
+} from "../shared/sheets.js";
 import {
   DEFAULT_TABS_BY_KIND,
   extractWikiMentions,
@@ -90,6 +109,31 @@ interface MarkerRow {
   color: string;
   pin_scale: number;
   locked: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface CharacterSheetRow {
+  id: string;
+  name: string;
+  role: string;
+  system_name: string;
+  entity_id: string | null;
+  image_asset_id: string | null;
+  portrait_crop_json: string;
+  sections_json: string;
+  story_sections_json: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface SheetTemplateRow {
+  id: string;
+  name: string;
+  description: string;
+  system_name: string;
+  sections_json: string;
+  story_sections_json: string;
   created_at: string;
   updated_at: string;
 }
@@ -255,6 +299,32 @@ function initAndMigrateSchema(db: DatabaseSync): void {
       updated_at TEXT NOT NULL,
       FOREIGN KEY (map_id) REFERENCES maps(id) ON DELETE CASCADE,
       FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS character_sheets (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'jogador',
+      system_name TEXT NOT NULL DEFAULT 'Personalizado',
+      entity_id TEXT,
+      image_asset_id TEXT,
+      portrait_crop_json TEXT NOT NULL DEFAULT '{}',
+      sections_json TEXT NOT NULL,
+      story_sections_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sheet_templates (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      system_name TEXT NOT NULL DEFAULT 'Personalizado',
+      sections_json TEXT NOT NULL,
+      story_sections_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
     );
   `);
 
@@ -513,6 +583,22 @@ function readWorldSummaryFromFile(filePath: string): WorldSummary {
   });
 }
 
+function deleteAssetIfUnused(db: DatabaseSync, assetId: string | null): void {
+  if (!assetId) return;
+  const used = db
+    .prepare(
+      `SELECT 1 FROM world_meta WHERE cover_asset_id = ?
+       UNION ALL SELECT 1 FROM entities WHERE image_asset_id = ?
+       UNION ALL SELECT 1 FROM maps WHERE image_asset_id = ?
+       UNION ALL SELECT 1 FROM character_sheets WHERE image_asset_id = ?
+       LIMIT 1`
+    )
+    .get(assetId, assetId, assetId, assetId);
+  if (!used) {
+    db.prepare(`DELETE FROM assets WHERE id = ?`).run(assetId);
+  }
+}
+
 function saveImageAsset(
   db: DatabaseSync,
   dataUrl: string | null | undefined,
@@ -520,10 +606,6 @@ function saveImageAsset(
 ): string | null {
   if (dataUrl === undefined) {
     return oldAssetId;
-  }
-
-  if (oldAssetId) {
-    db.prepare(`DELETE FROM assets WHERE id = ?`).run(oldAssetId);
   }
 
   if (dataUrl === null || dataUrl === "") {
@@ -538,6 +620,138 @@ function saveImageAsset(
      VALUES (?, ?, ?, ?, ?)`
   ).run(assetId, mimeType, base64, now, now);
   return assetId;
+}
+
+function normalizeSheetRole(raw: string | undefined): SheetRole {
+  return raw === "npc" ? "npc" : "jogador";
+}
+
+function parsePortraitCrop(raw: string): SheetPortraitCrop {
+  try {
+    const parsed = JSON.parse(raw) as Partial<SheetPortraitCrop>;
+    return {
+      color: typeof parsed.color === "string" && /^#[0-9a-f]{6}$/i.test(parsed.color)
+        ? parsed.color
+        : "#22a2e0",
+      scale: typeof parsed.scale === "number" && Number.isFinite(parsed.scale) ? parsed.scale : 1,
+      x: typeof parsed.x === "number" && Number.isFinite(parsed.x) ? parsed.x : 0,
+      y: typeof parsed.y === "number" && Number.isFinite(parsed.y) ? parsed.y : 0,
+    };
+  } catch {
+    return { color: "#22a2e0", scale: 1, x: 0, y: 0 };
+  }
+}
+
+function mapSheetRow(worldId: string, row: CharacterSheetRow): CharacterSheet {
+  let sections: SheetSection[] = [];
+  let storySections: StorySection[] = [];
+  try {
+    const parsed = JSON.parse(row.sections_json);
+    if (Array.isArray(parsed)) sections = parsed as SheetSection[];
+  } catch {
+    sections = [];
+  }
+  try {
+    const parsed = JSON.parse(row.story_sections_json);
+    if (Array.isArray(parsed)) storySections = parsed as StorySection[];
+  } catch {
+    storySections = [];
+  }
+
+  const imageAssetId = row.image_asset_id ?? null;
+  return {
+    id: row.id,
+    name: row.name,
+    role: normalizeSheetRole(row.role),
+    systemName: row.system_name || "Personalizado",
+    entityId: row.entity_id ?? null,
+    imageAssetId,
+    imageUrl: imageAssetId
+      ? `/api/worlds/${encodeURIComponent(worldId)}/assets/${encodeURIComponent(imageAssetId)}`
+      : null,
+    portraitCrop: parsePortraitCrop(row.portrait_crop_json),
+    sections,
+    storySections,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapTemplateRow(row: SheetTemplateRow): SheetTemplate {
+  let sections: SheetSection[] = [];
+  let storySections: StorySection[] = [];
+  try {
+    const parsed = JSON.parse(row.sections_json);
+    if (Array.isArray(parsed)) sections = parsed as SheetSection[];
+  } catch {
+    sections = [];
+  }
+  try {
+    const parsed = JSON.parse(row.story_sections_json);
+    if (Array.isArray(parsed)) storySections = parsed as StorySection[];
+  } catch {
+    storySections = [];
+  }
+
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description ?? "",
+    systemName: row.system_name || "Personalizado",
+    sections,
+    storySections,
+    isBuiltIn: false,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function syncSheetToLinkedEntity(
+  db: DatabaseSync,
+  worldId: string,
+  sheet: CharacterSheet
+): void {
+  if (!sheet.entityId) return;
+  const entity = readEntityById(db, worldId, sheet.entityId);
+  if (!entity) return;
+
+  const findStoryContent = (needle: string): string => {
+    const found = sheet.storySections.find((sec) =>
+      sec.title.toLowerCase().includes(needle.toLowerCase())
+    );
+    return found?.content ?? "";
+  };
+
+  const aparencia = findStoryContent("aparência") || findStoryContent("aparencia");
+  const personalidade = findStoryContent("personalidade");
+  const historia = findStoryContent("história") || findStoryContent("historia");
+
+  const nextData: Record<string, string> = {
+    ...entity.data,
+    cor: sheet.portraitCrop.color,
+    imagem_escala: String(sheet.portraitCrop.scale),
+    imagem_x: String(sheet.portraitCrop.x),
+    imagem_y: String(sheet.portraitCrop.y),
+  };
+
+  if (aparencia.trim()) nextData.aparencia = aparencia;
+  if (personalidade.trim()) nextData.personalidade = personalidade;
+  if (historia.trim()) nextData.historia = historia;
+
+  const allStoryText = sheet.storySections.map((s) => `${s.title}: ${s.content}`).join("\n");
+  const nextImageAssetId = sheet.imageAssetId ?? entity.imageAssetId;
+  const now = new Date().toISOString();
+
+  db.prepare(
+    `UPDATE entities
+     SET image_asset_id = ?, data_json = ?, updated_at = ?
+     WHERE id = ?`
+  ).run(nextImageAssetId, JSON.stringify(nextData), now, entity.id);
+
+  syncMentionRelations(db, entity.id, entity.summary, {
+    ...nextData,
+    __story_sync: allStoryText,
+  });
 }
 
 function insertEntityInDb(db: DatabaseSync, worldId: string, input: CreateEntityInput): WorldEntity {
@@ -727,6 +941,10 @@ export class SqliteWorldRepository implements WorldRepository {
         JSON.stringify(nextTabs),
         now
       );
+
+      if (current.coverAssetId && current.coverAssetId !== nextCoverAssetId) {
+        deleteAssetIfUnused(db, current.coverAssetId);
+      }
     });
 
     return readWorldSummaryFromFile(filePath);
@@ -825,6 +1043,10 @@ export class SqliteWorldRepository implements WorldRepository {
          SET type = ?, name = ?, summary = ?, image_asset_id = ?, data_json = ?, updated_at = ?
          WHERE id = ?`
       ).run(nextType, nextName, nextSummary, nextImageAssetId, JSON.stringify(nextData), now, safeEntityId);
+
+      if (current.imageAssetId && current.imageAssetId !== nextImageAssetId) {
+        deleteAssetIfUnused(db, current.imageAssetId);
+      }
 
       syncMentionRelations(db, safeEntityId, nextSummary, nextData);
       db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
@@ -1118,6 +1340,10 @@ export class SqliteWorldRepository implements WorldRepository {
          WHERE id = ?`
       ).run(nextName, nextAssetId, nextWidth, nextHeight, now, safeMapId);
 
+      if (current.image_asset_id && current.image_asset_id !== nextAssetId) {
+        deleteAssetIfUnused(db, current.image_asset_id);
+      }
+
       db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
       const updated = db
         .prepare(`SELECT id, name, image_asset_id, width, height, created_at, updated_at FROM maps WHERE id = ?`)
@@ -1307,6 +1533,425 @@ export class SqliteWorldRepository implements WorldRepository {
         mimeType: row.mime_type,
         data: Buffer.from(row.data_base64, "base64"),
       };
+    });
+  }
+
+  async listSheets(worldId: string): Promise<CharacterSheet[]> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const rows = db
+        .prepare(
+          `SELECT id, name, role, system_name, entity_id, image_asset_id, portrait_crop_json, sections_json, story_sections_json, created_at, updated_at
+           FROM character_sheets
+           ORDER BY updated_at DESC`
+        )
+        .all() as unknown as CharacterSheetRow[];
+      return rows.map((row) => mapSheetRow(worldId, row));
+    });
+  }
+
+  async getSheet(worldId: string, sheetId: string): Promise<CharacterSheet | null> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      return null;
+    }
+    const safeSheetId = assertValidUuid(sheetId, "ficha");
+
+    return withWorldDb(filePath, (db) => {
+      const row = db
+        .prepare(
+          `SELECT id, name, role, system_name, entity_id, image_asset_id, portrait_crop_json, sections_json, story_sections_json, created_at, updated_at
+           FROM character_sheets
+           WHERE id = ?`
+        )
+        .get(safeSheetId) as unknown as CharacterSheetRow | undefined;
+      return row ? mapSheetRow(worldId, row) : null;
+    });
+  }
+
+  async createSheet(worldId: string, input: CreateSheetInput): Promise<CharacterSheet> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const trimmedName = input.name.trim();
+    if (!trimmedName) {
+      throw new Error("Dê um nome para a ficha.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const builtIns = getBuiltInSheetTemplates();
+      let chosenTemplate = builtIns.find((t) => t.id === input.templateId);
+
+      if (!chosenTemplate && input.templateId) {
+        const safeTplId = assertValidUuid(input.templateId, "template");
+        const tplRow = db
+          .prepare(
+            `SELECT id, name, description, system_name, sections_json, story_sections_json, created_at, updated_at
+             FROM sheet_templates WHERE id = ?`
+          )
+          .get(safeTplId) as unknown as SheetTemplateRow | undefined;
+        if (tplRow) {
+          chosenTemplate = mapTemplateRow(tplRow);
+        }
+      }
+
+      if (!chosenTemplate) {
+        chosenTemplate = createDnd5eTemplate();
+      }
+
+      let entityId: string | null = null;
+      let inheritedAssetId: string | null = null;
+      let inheritedCrop: SheetPortraitCrop | null = null;
+      let inheritedAparencia = "";
+      let inheritedPersonalidade = "";
+      let inheritedHistoria = "";
+
+      if (input.entityId) {
+        const safeEntityId = assertValidUuid(input.entityId, "entidade");
+        const linked = readEntityById(db, worldId, safeEntityId);
+        if (!linked) {
+          throw new Error("O personagem escolhido não existe neste projeto.");
+        }
+        entityId = linked.id;
+        inheritedAssetId = linked.imageAssetId;
+        if (linked.data.cor || linked.data.imagem_escala) {
+          inheritedCrop = {
+            color: linked.data.cor || "#22a2e0",
+            scale: Number(linked.data.imagem_escala || 1) || 1,
+            x: Number(linked.data.imagem_x || 0) || 0,
+            y: Number(linked.data.imagem_y || 0) || 0,
+          };
+        }
+        inheritedAparencia = linked.data.aparencia ?? "";
+        inheritedPersonalidade = linked.data.personalidade ?? "";
+        inheritedHistoria = linked.data.historia ?? linked.summary ?? "";
+      } else if (input.createLinkedEntity) {
+        const createdEnt = insertEntityInDb(db, worldId, {
+          name: trimmedName,
+          type: "personagem",
+        });
+        entityId = createdEnt.id;
+      }
+
+      const sheet = instantiateSheetFromTemplate(chosenTemplate, {
+        name: trimmedName,
+        role: normalizeSheetRole(input.role),
+        entityId,
+      });
+
+      if (inheritedCrop) {
+        sheet.portraitCrop = inheritedCrop;
+      }
+      if (inheritedAparencia || inheritedPersonalidade || inheritedHistoria) {
+        sheet.storySections = sheet.storySections.map((sec) => {
+          const lower = sec.title.toLowerCase();
+          if (lower.includes("apar") && inheritedAparencia) {
+            return { ...sec, content: inheritedAparencia };
+          }
+          if (lower.includes("person") && inheritedPersonalidade) {
+            return { ...sec, content: inheritedPersonalidade };
+          }
+          if (lower.includes("hist") && inheritedHistoria) {
+            return { ...sec, content: inheritedHistoria };
+          }
+          return sec;
+        });
+      }
+
+      db.prepare(
+        `INSERT INTO character_sheets (
+          id, name, role, system_name, entity_id, image_asset_id, portrait_crop_json, sections_json, story_sections_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        sheet.id,
+        sheet.name,
+        sheet.role,
+        sheet.systemName,
+        sheet.entityId,
+        inheritedAssetId,
+        JSON.stringify(sheet.portraitCrop),
+        JSON.stringify(sheet.sections),
+        JSON.stringify(sheet.storySections),
+        sheet.createdAt,
+        sheet.updatedAt
+      );
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(sheet.createdAt);
+
+      const createdRow = db
+        .prepare(
+          `SELECT id, name, role, system_name, entity_id, image_asset_id, portrait_crop_json, sections_json, story_sections_json, created_at, updated_at
+           FROM character_sheets WHERE id = ?`
+        )
+        .get(sheet.id) as unknown as CharacterSheetRow;
+      return mapSheetRow(worldId, createdRow);
+    });
+  }
+
+  async updateSheet(
+    worldId: string,
+    sheetId: string,
+    input: UpdateSheetInput
+  ): Promise<CharacterSheet | null> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      return null;
+    }
+    const safeSheetId = assertValidUuid(sheetId, "ficha");
+
+    return withWorldDb(filePath, (db) => {
+      const currentRow = db
+        .prepare(
+          `SELECT id, name, role, system_name, entity_id, image_asset_id, portrait_crop_json, sections_json, story_sections_json, created_at, updated_at
+           FROM character_sheets WHERE id = ?`
+        )
+        .get(safeSheetId) as unknown as CharacterSheetRow | undefined;
+
+      if (!currentRow) {
+        return null;
+      }
+
+      const current = mapSheetRow(worldId, currentRow);
+      const nextName = input.name !== undefined ? input.name.trim() : current.name;
+      if (!nextName) {
+        throw new Error("O nome da ficha não pode ficar vazio.");
+      }
+
+      const nextRole = input.role !== undefined ? normalizeSheetRole(input.role) : current.role;
+      const nextSystemName =
+        input.systemName !== undefined ? input.systemName.trim() || current.systemName : current.systemName;
+
+      let nextEntityId = current.entityId;
+      if (input.entityId !== undefined) {
+        if (input.entityId === null) {
+          nextEntityId = null;
+        } else {
+          const safeEntityId = assertValidUuid(input.entityId, "entidade");
+          const exists = readEntityById(db, worldId, safeEntityId);
+          if (!exists) {
+            throw new Error("A entidade escolhida não existe neste projeto.");
+          }
+          nextEntityId = exists.id;
+        }
+      }
+
+      const nextAssetId = saveImageAsset(db, input.imageDataUrl, current.imageAssetId);
+      const nextCrop = input.portraitCrop ?? current.portraitCrop;
+      const nextSections = input.sections ?? current.sections;
+      const nextStorySections = input.storySections ?? current.storySections;
+      const now = new Date().toISOString();
+
+      db.prepare(
+        `UPDATE character_sheets
+         SET name = ?, role = ?, system_name = ?, entity_id = ?, image_asset_id = ?, portrait_crop_json = ?, sections_json = ?, story_sections_json = ?, updated_at = ?
+         WHERE id = ?`
+      ).run(
+        nextName,
+        nextRole,
+        nextSystemName,
+        nextEntityId,
+        nextAssetId,
+        JSON.stringify(nextCrop),
+        JSON.stringify(nextSections),
+        JSON.stringify(nextStorySections),
+        now,
+        safeSheetId
+      );
+
+      if (current.imageAssetId && current.imageAssetId !== nextAssetId) {
+        deleteAssetIfUnused(db, current.imageAssetId);
+      }
+
+      const updatedRow = db
+        .prepare(
+          `SELECT id, name, role, system_name, entity_id, image_asset_id, portrait_crop_json, sections_json, story_sections_json, created_at, updated_at
+           FROM character_sheets WHERE id = ?`
+        )
+        .get(safeSheetId) as unknown as CharacterSheetRow;
+      const updated = mapSheetRow(worldId, updatedRow);
+
+      syncSheetToLinkedEntity(db, worldId, updated);
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      return updated;
+    });
+  }
+
+  async deleteSheet(worldId: string, sheetId: string): Promise<DeletedSheetSnapshot | null> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      return null;
+    }
+    const safeSheetId = assertValidUuid(sheetId, "ficha");
+
+    return withWorldDb(filePath, (db) => {
+      const row = db
+        .prepare(
+          `SELECT id, name, role, system_name, entity_id, image_asset_id, portrait_crop_json, sections_json, story_sections_json, created_at, updated_at
+           FROM character_sheets WHERE id = ?`
+        )
+        .get(safeSheetId) as unknown as CharacterSheetRow | undefined;
+
+      if (!row) {
+        return null;
+      }
+
+      const sheet = mapSheetRow(worldId, row);
+      let imageDataUrl: string | null = null;
+      if (sheet.imageAssetId) {
+        const asset = db
+          .prepare(`SELECT mime_type, data_base64 FROM assets WHERE id = ?`)
+          .get(sheet.imageAssetId) as AssetRow | undefined;
+        if (asset) {
+          imageDataUrl = `data:${asset.mime_type};base64,${asset.data_base64}`;
+        }
+      }
+
+      db.prepare(`DELETE FROM character_sheets WHERE id = ?`).run(safeSheetId);
+      deleteAssetIfUnused(db, sheet.imageAssetId);
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(new Date().toISOString());
+
+      return {
+        sheet,
+        imageDataUrl,
+      };
+    });
+  }
+
+  async restoreSheet(worldId: string, snapshot: DeletedSheetSnapshot): Promise<CharacterSheet> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const { sheet, imageDataUrl } = snapshot;
+    const safeId = assertValidUuid(sheet.id, "ficha");
+
+    return withWorldDb(filePath, (db) => {
+      const existing = db
+        .prepare(
+          `SELECT id, name, role, system_name, entity_id, image_asset_id, portrait_crop_json, sections_json, story_sections_json, created_at, updated_at
+           FROM character_sheets WHERE id = ?`
+        )
+        .get(safeId) as unknown as CharacterSheetRow | undefined;
+
+      if (existing) {
+        return mapSheetRow(worldId, existing);
+      }
+
+      let restoredEntityId = sheet.entityId;
+      if (restoredEntityId) {
+        const entExists = readEntityById(db, worldId, restoredEntityId);
+        if (!entExists) restoredEntityId = null;
+      }
+
+      const restoredAssetId = saveImageAsset(db, imageDataUrl, null);
+      const now = new Date().toISOString();
+
+      db.prepare(
+        `INSERT INTO character_sheets (
+          id, name, role, system_name, entity_id, image_asset_id, portrait_crop_json, sections_json, story_sections_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        safeId,
+        sheet.name,
+        normalizeSheetRole(sheet.role),
+        sheet.systemName,
+        restoredEntityId,
+        restoredAssetId,
+        JSON.stringify(sheet.portraitCrop),
+        JSON.stringify(sheet.sections),
+        JSON.stringify(sheet.storySections),
+        sheet.createdAt || now,
+        now
+      );
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      const row = db
+        .prepare(
+          `SELECT id, name, role, system_name, entity_id, image_asset_id, portrait_crop_json, sections_json, story_sections_json, created_at, updated_at
+           FROM character_sheets WHERE id = ?`
+        )
+        .get(safeId) as unknown as CharacterSheetRow;
+      return mapSheetRow(worldId, row);
+    });
+  }
+
+  async listSheetTemplates(worldId: string): Promise<SheetTemplate[]> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const rows = db
+        .prepare(
+          `SELECT id, name, description, system_name, sections_json, story_sections_json, created_at, updated_at
+           FROM sheet_templates
+           ORDER BY created_at DESC`
+        )
+        .all() as unknown as SheetTemplateRow[];
+      return [...getBuiltInSheetTemplates(), ...rows.map(mapTemplateRow)];
+    });
+  }
+
+  async createSheetTemplate(
+    worldId: string,
+    input: CreateSheetTemplateInput
+  ): Promise<SheetTemplate> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const trimmedName = input.name.trim();
+    if (!trimmedName) {
+      throw new Error("Dê um nome ao template.");
+    }
+
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+
+    return withWorldDb(filePath, (db) => {
+      db.prepare(
+        `INSERT INTO sheet_templates (id, name, description, system_name, sections_json, story_sections_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        id,
+        trimmedName,
+        (input.description ?? "").trim(),
+        (input.systemName ?? "Personalizado").trim() || "Personalizado",
+        JSON.stringify(input.sections ?? []),
+        JSON.stringify(input.storySections ?? []),
+        now,
+        now
+      );
+
+      const row = db
+        .prepare(
+          `SELECT id, name, description, system_name, sections_json, story_sections_json, created_at, updated_at
+           FROM sheet_templates WHERE id = ?`
+        )
+        .get(id) as unknown as SheetTemplateRow;
+      return mapTemplateRow(row);
+    });
+  }
+
+  async deleteSheetTemplate(worldId: string, templateId: string): Promise<boolean> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      return false;
+    }
+    const safeTplId = assertValidUuid(templateId, "template");
+
+    return withWorldDb(filePath, (db) => {
+      const info = db.prepare(`DELETE FROM sheet_templates WHERE id = ?`).run(safeTplId);
+      return Number(info.changes) > 0;
     });
   }
 }
