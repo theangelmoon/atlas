@@ -1,6 +1,7 @@
 import { app, BrowserWindow, shell } from "electron";
 import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAtlasServer } from "../server/index.js";
@@ -35,8 +36,9 @@ function resolveWorldsDirectory(): string {
     return devDir;
   }
 
-  // Portable mode if user placed a "mundos" folder next to the .exe
-  const portableDir = path.join(path.dirname(process.execPath), "mundos");
+  // Portable mode if user placed a "mundos" folder next to the portable/installed .exe
+  const exeDir = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
+  const portableDir = path.join(exeDir, "mundos");
   if (fs.existsSync(portableDir)) {
     return portableDir;
   }
@@ -118,7 +120,12 @@ async function startDesktopApp(): Promise<void> {
   }
 }
 
-const gotSingleLock = app.requestSingleInstanceLock();
+const isSmokeRun = Boolean(process.env.ATLAS_DESKTOP_SMOKE_OUT?.trim());
+if (isSmokeRun) {
+  app.setPath("userData", path.join(os.tmpdir(), `atlas-smoke-${Date.now()}`));
+}
+
+const gotSingleLock = isSmokeRun ? true : app.requestSingleInstanceLock();
 if (!gotSingleLock) {
   app.quit();
 } else {

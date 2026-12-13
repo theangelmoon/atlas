@@ -14,13 +14,15 @@
     "desktop:build": "vite build && tsc -p tsconfig.electron.json",
     "desktop": "npm run desktop:build && electron dist-electron/electron/main.js",
     "desktop:pack": "npm run desktop:build && electron-builder --win --dir",
+    "desktop:exe": "npm run desktop:build && electron-builder --win portable",
     "desktop:installer": "npm run desktop:build && electron-builder --win nsis"
   },
   "build": {
     "appId": "com.atlas.worldbuilding",
     "productName": "Atlas",
+    "compression": "store",
     "directories": {
-      "output": "release"
+      "output": "release-exe"
     },
     "files": [
       "dist/**/*",
@@ -29,15 +31,21 @@
     ],
     "win": {
       "target": [
-        "nsis",
-        "dir"
+        "portable",
+        "nsis"
       ],
       "icon": "public/atlas-icon.ico",
-      "signAndEditExecutable": false
+      "signExecutable": false
+    },
+    "portable": {
+      "artifactName": "Atlas-${version}-Portatil.exe"
     },
     "nsis": {
+      "artifactName": "Atlas-${version}-Instalador.exe",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
       "shortcutName": "Atlas"
     }
   },
