@@ -8,6 +8,16 @@ import type {
 } from "../../shared/gmScreen";
 import type { RadarAnalysisResult } from "../../shared/radar";
 import type {
+  ApplySessionProposalsResult,
+  ConfirmedSessionProposalInput,
+  CreateQuickCaptureInput,
+  CreateSessionInput,
+  QuickCaptureNote,
+  SessionLog,
+  UpdateQuickCaptureInput,
+  UpdateSessionInput,
+} from "../../shared/sessions";
+import type {
   CreateSheetInput,
   CreateSheetTemplateInput,
   StorageLocationInfo,
@@ -381,4 +391,93 @@ export function restoreRadarAlert(
     method: "POST",
     body: JSON.stringify({ alertKey }),
   });
+}
+
+export function listSessions(worldId: string): Promise<{ sessions: SessionLog[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/sessions`);
+}
+
+export function createSession(worldId: string, input: CreateSessionInput): Promise<SessionLog> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/sessions`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateSession(
+  worldId: string,
+  sessionId: string,
+  input: UpdateSessionInput
+): Promise<SessionLog> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/sessions/${encodeURIComponent(sessionId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteSession(
+  worldId: string,
+  sessionId: string
+): Promise<{ deleted: boolean; snapshot: SessionLog }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/sessions/${encodeURIComponent(sessionId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function restoreSession(worldId: string, snapshot: SessionLog): Promise<SessionLog> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/sessions/restore`, {
+    method: "POST",
+    body: JSON.stringify(snapshot),
+  });
+}
+
+export function applySessionProposals(
+  worldId: string,
+  sessionId: string | null,
+  proposals: ConfirmedSessionProposalInput[]
+): Promise<ApplySessionProposalsResult> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/sessions/apply-proposals`, {
+    method: "POST",
+    body: JSON.stringify({ sessionId, proposals }),
+  });
+}
+
+export function listQuickCaptures(worldId: string): Promise<{ captures: QuickCaptureNote[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/quick-captures`);
+}
+
+export function createQuickCapture(
+  worldId: string,
+  input: CreateQuickCaptureInput
+): Promise<QuickCaptureNote> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/quick-captures`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateQuickCapture(
+  worldId: string,
+  captureId: string,
+  input: UpdateQuickCaptureInput
+): Promise<QuickCaptureNote> {
+  return request(
+    `/api/worlds/${encodeURIComponent(worldId)}/quick-captures/${encodeURIComponent(captureId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+export function deleteQuickCapture(
+  worldId: string,
+  captureId: string
+): Promise<{ deleted: boolean }> {
+  return request(
+    `/api/worlds/${encodeURIComponent(worldId)}/quick-captures/${encodeURIComponent(captureId)}`,
+    {
+      method: "DELETE",
+    }
+  );
 }

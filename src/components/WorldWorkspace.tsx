@@ -15,9 +15,11 @@ import { compressCoverImage } from "./CreateWorldModal";
 import { DiceRollerPanel } from "./DiceRollerPanel";
 import { EntitiesDirectory } from "./EntitiesDirectory";
 import { EntityCollectionTab } from "./EntityCollectionTab";
+import { FloatingQuickCapture } from "./FloatingQuickCapture";
 import { GmScreenTab } from "./GmScreenTab";
 import { MapTab } from "./MapTab";
 import { RadarTab } from "./RadarTab";
+import { SessionsTab } from "./SessionsTab";
 import { SheetsTab } from "./SheetsTab";
 import { ThemeSlider } from "./ThemeSlider";
 import type { ThemeStep } from "../theme";
@@ -63,6 +65,7 @@ export function WorldWorkspace({
   const [enabledTabs, setEnabledTabs] = useState<WorldTabId[]>(world.enabledTabs);
   const [activeTab, setActiveTab] = useState<ActiveTab>("visao_geral");
   const [entityCount, setEntityCount] = useState<number>(world.entityCount);
+  const [captureRefreshToken, setCaptureRefreshToken] = useState(0);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -364,10 +367,11 @@ export function WorldWorkspace({
                 </div>
 
                 <div className="stage-callout">
-                  <strong className="accent-link-text">Etapa 7 concluída:</strong> a aba{" "}
-                  <strong>Radar</strong> já analisa locais, casas, personagens, relações, mapa e
-                  fichas para apontar o que aprofundar com sugestões aplicáveis e descartáveis. Na{" "}
-                  <strong>Etapa 8</strong>, chega a aba <strong>Sessões</strong> e captura rápida!
+                  <strong className="accent-link-text">Etapa 8 concluída:</strong> a aba{" "}
+                  <strong>{world.kind === "rpg" ? "Sessões" : "Notas"}</strong> e o botão flutuante
+                  de <strong>Captura rápida</strong> (`Alt+Q`) já funcionam em qualquer tela para
+                  registrar sessões, promessas e extrair entidades para o mundo. Na{" "}
+                  <strong>Etapa 9</strong>, chega o <strong>Backup automático e exportação</strong>!
                 </div>
               </section>
             </div>
@@ -437,6 +441,13 @@ export function WorldWorkspace({
             onEntitiesCountChange={setEntityCount}
             onNavigateTab={(tabId) => setActiveTab(tabId)}
           />
+        ) : activeTab === "sessoes" || activeTab === "notas" ? (
+          <SessionsTab
+            worldId={world.id}
+            worldKind={world.kind}
+            captureRefreshToken={captureRefreshToken}
+            onEntitiesCountChange={setEntityCount}
+          />
         ) : activeTab === "dados" ? (
           <section className="panel-card">
             <div style={{ marginBottom: 18 }}>
@@ -470,6 +481,12 @@ export function WorldWorkspace({
           </section>
         )}
       </main>
+
+      <FloatingQuickCapture
+        worldId={world.id}
+        hidden={activeTab === "sessoes" || activeTab === "notas"}
+        onCaptureCreated={() => setCaptureRefreshToken((n) => n + 1)}
+      />
     </div>
   );
 }

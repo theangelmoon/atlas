@@ -542,6 +542,139 @@ export async function createAtlasServer(repositoryOrDir?: WorldRepository | stri
     }
   });
 
+  // Sessões e Captura rápida
+  app.get("/api/worlds/:id/sessions", async (req, res) => {
+    try {
+      const sessions = await repo.listSessions(req.params.id);
+      res.json({ sessions });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao listar sessões.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/sessions", async (req, res) => {
+    try {
+      const created = await repo.createSession(req.params.id, req.body ?? {});
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao criar sessão.",
+      });
+    }
+  });
+
+  app.patch("/api/worlds/:id/sessions/:sessionId", async (req, res) => {
+    try {
+      const updated = await repo.updateSession(req.params.id, req.params.sessionId, req.body ?? {});
+      if (!updated) {
+        res.status(404).json({ error: "Sessão não encontrada." });
+        return;
+      }
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao atualizar sessão.",
+      });
+    }
+  });
+
+  app.delete("/api/worlds/:id/sessions/:sessionId", async (req, res) => {
+    try {
+      const snapshot = await repo.deleteSession(req.params.id, req.params.sessionId);
+      if (!snapshot) {
+        res.status(404).json({ error: "Sessão não encontrada." });
+        return;
+      }
+      res.json({ deleted: true, snapshot });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao apagar sessão.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/sessions/restore", async (req, res) => {
+    try {
+      const restored = await repo.restoreSession(req.params.id, req.body);
+      res.status(201).json(restored);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao restaurar sessão.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/sessions/apply-proposals", async (req, res) => {
+    try {
+      const sessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId : null;
+      const proposals = Array.isArray(req.body?.proposals) ? req.body.proposals : [];
+      const result = await repo.applySessionProposals(req.params.id, sessionId, proposals);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao aplicar alterações no mundo.",
+      });
+    }
+  });
+
+  app.get("/api/worlds/:id/quick-captures", async (req, res) => {
+    try {
+      const captures = await repo.listQuickCaptures(req.params.id);
+      res.json({ captures });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao carregar capturas rápidas.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/quick-captures", async (req, res) => {
+    try {
+      const created = await repo.createQuickCapture(req.params.id, req.body ?? {});
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao salvar captura rápida.",
+      });
+    }
+  });
+
+  app.patch("/api/worlds/:id/quick-captures/:captureId", async (req, res) => {
+    try {
+      const updated = await repo.updateQuickCapture(
+        req.params.id,
+        req.params.captureId,
+        req.body ?? {}
+      );
+      if (!updated) {
+        res.status(404).json({ error: "Captura não encontrada." });
+        return;
+      }
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao atualizar captura.",
+      });
+    }
+  });
+
+  app.delete("/api/worlds/:id/quick-captures/:captureId", async (req, res) => {
+    try {
+      const ok = await repo.deleteQuickCapture(req.params.id, req.params.captureId);
+      if (!ok) {
+        res.status(404).json({ error: "Captura não encontrada." });
+        return;
+      }
+      res.json({ deleted: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao apagar captura.",
+      });
+    }
+  });
+
   if (isProduction) {
     const distDir = path.resolve(process.cwd(), "dist");
     app.use(express.static(distDir));

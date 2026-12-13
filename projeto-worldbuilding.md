@@ -317,7 +317,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - [x] Etapa 5
 - [x] Etapa 6
 - [x] Etapa 7
-- [ ] Etapa 8
+- [x] Etapa 8
 - [ ] Etapa 9
 - [ ] Etapa 10
 - [ ] Etapa 11
@@ -368,6 +368,11 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
   - Motor de análise independente em `shared/radar.ts` que lê entidades, relações, mapas/marcadores e fichas (inclusive a aba interna História/Aparência) para calcular o índice de profundidade do mundo e apontar lacunas (locais sem clima/descrição, casas sem rivais/lema/objetivo, personagens sem aparência/motivação ou isolados, fichas sem vínculo e pinos sem entidade).
   - Alertas descartados persistidos no SQLite (`radar_dismissed_alerts`) com UUID e datas, podendo ser restaurados na visão **Descartados** ou via **Desfazer**.
   - Cada alerta traz uma sugestão prática que pode ser **aceita em 1 clique**, **editada antes de salvar** ou usada para abrir o painel lateral da entidade/ficha sem sair do Radar (a geração de sugestões por IA será plugada na Etapa 11).
+
+- **Etapa 8 (Aba Sessões e Captura rápida):**
+  - Tabelas `sessions` e `quick_captures` no SQLite com UUIDs e datas (`shared/sessions.ts`), alimentando a aba **Sessões** (Campanha de RPG) e a aba **Notas** (Peça de teatro e Livro).
+  - **Captura rápida sempre acessível:** botão flutuante global (`FloatingQuickCapture`, atalho `Alt+Q`) em qualquer tela do projeto para salvar ideias, NPCs, locais e promessas em poucos segundos, com opção de criar a entidade no mesmo clique.
+  - Extração assistida de notas de sessão (`extractSessionProposals`): analisa menções `[[Nome]]`, entidades já existentes e pistas (`NPC:`, `Local:`, `Promessa:`) propondo criar, atualizar entidades ou adicionar ganchos — **sempre pedindo confirmação explícita** do usuário (a IA da Etapa 11 ampliará essa extração para textos livres).
 
 ## 14. Fase 2: Atlas Web e mesas online
 

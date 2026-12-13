@@ -30,6 +30,17 @@ import {
   type UpdateGmScreenInput,
 } from "../shared/gmScreen.js";
 import { analyzeWorldRadar, type RadarAnalysisResult } from "../shared/radar.js";
+import type {
+  ApplySessionProposalsResult,
+  ConfirmedSessionProposalInput,
+  CreateQuickCaptureInput,
+  CreateSessionInput,
+  QuickCaptureCategory,
+  QuickCaptureNote,
+  SessionLog,
+  UpdateQuickCaptureInput,
+  UpdateSessionInput,
+} from "../shared/sessions.js";
 import {
   createDnd5eTemplate,
   getBuiltInSheetTemplates,
@@ -187,6 +198,30 @@ interface QuickCreatureTemplateRow {
   attributes_json: string;
   attacks_json: string;
   notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface SessionRow {
+  id: string;
+  session_number: number | null;
+  title: string;
+  played_date: string;
+  summary: string;
+  content: string;
+  hooks_text: string;
+  mood_tags_json: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface QuickCaptureRow {
+  id: string;
+  text: string;
+  category: string;
+  pinned: number;
+  session_id: string | null;
+  linked_entity_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -418,6 +453,32 @@ function initAndMigrateSchema(db: DatabaseSync): void {
       alert_key TEXT NOT NULL UNIQUE,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY,
+      session_number INTEGER,
+      title TEXT NOT NULL,
+      played_date TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL DEFAULT '',
+      content TEXT NOT NULL DEFAULT '',
+      hooks_text TEXT NOT NULL DEFAULT '',
+      mood_tags_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS quick_captures (
+      id TEXT PRIMARY KEY,
+      text TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'ideia',
+      pinned INTEGER NOT NULL DEFAULT 0,
+      session_id TEXT,
+      linked_entity_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE SET NULL,
+      FOREIGN KEY (linked_entity_id) REFERENCES entities(id) ON DELETE SET NULL
     );
   `);
 
@@ -2634,4 +2695,435 @@ export class SqliteWorldRepository implements WorldRepository {
 
     return this.getRadarReport(worldId);
   }
+
+  async listSessions(worldId: string): Promise<SessionLog[]> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const rows = db
+        .prepare(
+          `SELECT id, session_number, title, played_date, summary, content, hooks_text, mood_tags_json, created_at, updated_at
+           FROM sessions
+           ORDER BY COALESCE(session_number, 0) DESC, created_at DESC`
+        )
+        .all() as unknown as SessionRow[];
+      return rows.map(mapSessionRow);
+    });
+  }
+
+  async createSession(worldId: string, input: CreateSessionInput): Promise<SessionLog> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const trimmedTitle = input.title.trim();
+    if (!trimmedTitle) {
+      throw new Error("Dê um título para a sessão ou caderno de notas.");
+    }
+
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+
+    return withWorldDb(filePath, (db) => {
+      db.prepare(
+        `INSERT INTO sessions (id, session_number, title, played_date, summary, content, hooks_text, mood_tags_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        id,
+        input.sessionNumber ?? null,
+        trimmedTitle,
+        (input.playedDate ?? "").trim(),
+        (input.summary ?? "").trim(),
+        input.content ?? "",
+        input.hooksText ?? "",
+        JSON.stringify(input.moodTags ?? []),
+        now,
+        now
+      );
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      const row = db
+        .prepare(
+          `SELECT id, session_number, title, played_date, summary, content, hooks_text, mood_tags_json, created_at, updated_at
+           FROM sessions WHERE id = ?`
+        )
+        .get(id) as unknown as SessionRow;
+      return mapSessionRow(row);
+    });
+  }
+
+  async updateSession(
+    worldId: string,
+    sessionId: string,
+    input: UpdateSessionInput
+  ): Promise<SessionLog | null> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) return null;
+    const safeId = assertValidUuid(sessionId, "sessão");
+
+    return withWorldDb(filePath, (db) => {
+      const current = db
+        .prepare(
+          `SELECT id, session_number, title, played_date, summary, content, hooks_text, mood_tags_json, created_at, updated_at
+           FROM sessions WHERE id = ?`
+        )
+        .get(safeId) as unknown as SessionRow | undefined;
+      if (!current) return null;
+
+      const mapped = mapSessionRow(current);
+      const nextTitle = input.title !== undefined ? input.title.trim() || mapped.title : mapped.title;
+      const now = new Date().toISOString();
+
+      db.prepare(
+        `UPDATE sessions SET
+           session_number = ?,
+           title = ?,
+           played_date = ?,
+           summary = ?,
+           content = ?,
+           hooks_text = ?,
+           mood_tags_json = ?,
+           updated_at = ?
+         WHERE id = ?`
+      ).run(
+        input.sessionNumber !== undefined ? input.sessionNumber : mapped.sessionNumber,
+        nextTitle,
+        input.playedDate !== undefined ? input.playedDate.trim() : mapped.playedDate,
+        input.summary !== undefined ? input.summary.trim() : mapped.summary,
+        input.content !== undefined ? input.content : mapped.content,
+        input.hooksText !== undefined ? input.hooksText : mapped.hooksText,
+        JSON.stringify(input.moodTags !== undefined ? input.moodTags : mapped.moodTags),
+        now,
+        safeId
+      );
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      const updated = db
+        .prepare(
+          `SELECT id, session_number, title, played_date, summary, content, hooks_text, mood_tags_json, created_at, updated_at
+           FROM sessions WHERE id = ?`
+        )
+        .get(safeId) as unknown as SessionRow;
+      return mapSessionRow(updated);
+    });
+  }
+
+  async deleteSession(worldId: string, sessionId: string): Promise<SessionLog | null> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) return null;
+    const safeId = assertValidUuid(sessionId, "sessão");
+
+    return withWorldDb(filePath, (db) => {
+      const current = db
+        .prepare(
+          `SELECT id, session_number, title, played_date, summary, content, hooks_text, mood_tags_json, created_at, updated_at
+           FROM sessions WHERE id = ?`
+        )
+        .get(safeId) as unknown as SessionRow | undefined;
+      if (!current) return null;
+
+      const snapshot = mapSessionRow(current);
+      db.prepare(`DELETE FROM sessions WHERE id = ?`).run(safeId);
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(new Date().toISOString());
+      return snapshot;
+    });
+  }
+
+  async restoreSession(worldId: string, snapshot: SessionLog): Promise<SessionLog> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+    const safeId = assertValidUuid(snapshot.id, "sessão");
+    const now = new Date().toISOString();
+
+    return withWorldDb(filePath, (db) => {
+      db.prepare(
+        `INSERT OR REPLACE INTO sessions (
+           id, session_number, title, played_date, summary, content, hooks_text, mood_tags_json, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        safeId,
+        snapshot.sessionNumber ?? null,
+        snapshot.title,
+        snapshot.playedDate ?? "",
+        snapshot.summary ?? "",
+        snapshot.content ?? "",
+        snapshot.hooksText ?? "",
+        JSON.stringify(snapshot.moodTags ?? []),
+        snapshot.createdAt || now,
+        now
+      );
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      const row = db
+        .prepare(
+          `SELECT id, session_number, title, played_date, summary, content, hooks_text, mood_tags_json, created_at, updated_at
+           FROM sessions WHERE id = ?`
+        )
+        .get(safeId) as unknown as SessionRow;
+      return mapSessionRow(row);
+    });
+  }
+
+  async listQuickCaptures(worldId: string): Promise<QuickCaptureNote[]> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const rows = db
+        .prepare(
+          `SELECT id, text, category, pinned, session_id, linked_entity_id, created_at, updated_at
+           FROM quick_captures
+           ORDER BY pinned DESC, created_at DESC`
+        )
+        .all() as unknown as QuickCaptureRow[];
+      return rows.map(mapQuickCaptureRow);
+    });
+  }
+
+  async createQuickCapture(
+    worldId: string,
+    input: CreateQuickCaptureInput
+  ): Promise<QuickCaptureNote> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const trimmed = input.text.trim();
+    if (!trimmed) {
+      throw new Error("Escreva algo para salvar na captura rápida.");
+    }
+
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const category = normalizeQuickCaptureCategory(input.category);
+
+    return withWorldDb(filePath, (db) => {
+      db.prepare(
+        `INSERT INTO quick_captures (
+           id, text, category, pinned, session_id, linked_entity_id, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        id,
+        trimmed,
+        category,
+        input.pinned ? 1 : 0,
+        input.sessionId && UUID_RE.test(input.sessionId) ? input.sessionId : null,
+        input.linkedEntityId && UUID_RE.test(input.linkedEntityId) ? input.linkedEntityId : null,
+        now,
+        now
+      );
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      const row = db
+        .prepare(
+          `SELECT id, text, category, pinned, session_id, linked_entity_id, created_at, updated_at
+           FROM quick_captures WHERE id = ?`
+        )
+        .get(id) as unknown as QuickCaptureRow;
+      return mapQuickCaptureRow(row);
+    });
+  }
+
+  async updateQuickCapture(
+    worldId: string,
+    captureId: string,
+    input: UpdateQuickCaptureInput
+  ): Promise<QuickCaptureNote | null> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) return null;
+    const safeId = assertValidUuid(captureId, "captura rápida");
+
+    return withWorldDb(filePath, (db) => {
+      const current = db
+        .prepare(
+          `SELECT id, text, category, pinned, session_id, linked_entity_id, created_at, updated_at
+           FROM quick_captures WHERE id = ?`
+        )
+        .get(safeId) as unknown as QuickCaptureRow | undefined;
+      if (!current) return null;
+
+      const mapped = mapQuickCaptureRow(current);
+      const now = new Date().toISOString();
+
+      db.prepare(
+        `UPDATE quick_captures SET
+           text = ?,
+           category = ?,
+           pinned = ?,
+           session_id = ?,
+           linked_entity_id = ?,
+           updated_at = ?
+         WHERE id = ?`
+      ).run(
+        input.text !== undefined ? input.text.trim() || mapped.text : mapped.text,
+        input.category !== undefined ? normalizeQuickCaptureCategory(input.category) : mapped.category,
+        input.pinned !== undefined ? (input.pinned ? 1 : 0) : mapped.pinned ? 1 : 0,
+        input.sessionId !== undefined ? input.sessionId : mapped.sessionId,
+        input.linkedEntityId !== undefined ? input.linkedEntityId : mapped.linkedEntityId,
+        now,
+        safeId
+      );
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      const updated = db
+        .prepare(
+          `SELECT id, text, category, pinned, session_id, linked_entity_id, created_at, updated_at
+           FROM quick_captures WHERE id = ?`
+        )
+        .get(safeId) as unknown as QuickCaptureRow;
+      return mapQuickCaptureRow(updated);
+    });
+  }
+
+  async deleteQuickCapture(worldId: string, captureId: string): Promise<boolean> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) return false;
+    const safeId = assertValidUuid(captureId, "captura rápida");
+
+    return withWorldDb(filePath, (db) => {
+      const info = db.prepare(`DELETE FROM quick_captures WHERE id = ?`).run(safeId);
+      if (Number(info.changes) > 0) {
+        db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(
+          new Date().toISOString()
+        );
+        return true;
+      }
+      return false;
+    });
+  }
+
+  async applySessionProposals(
+    worldId: string,
+    sessionId: string | null,
+    proposals: ConfirmedSessionProposalInput[]
+  ): Promise<ApplySessionProposalsResult> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const now = new Date().toISOString();
+      const createdEntities: WorldEntity[] = [];
+      const updatedEntities: WorldEntity[] = [];
+      const addedPromises: string[] = [];
+
+      for (const prop of proposals) {
+        const cleanName = prop.name.trim();
+        if (!cleanName) continue;
+
+        if (prop.action === "add_promise") {
+          addedPromises.push(cleanName);
+          continue;
+        }
+
+        if (prop.action === "update_entity" && prop.existingEntityId) {
+          const existing = readEntityById(db, worldId, prop.existingEntityId);
+          if (existing) {
+            const nextNotes = [existing.data.notes ?? "", prop.excerpt]
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .join("\n\n");
+            const nextData = { ...existing.data, notes: nextNotes };
+            db.prepare(
+              `UPDATE entities SET data_json = ?, updated_at = ? WHERE id = ?`
+            ).run(JSON.stringify(nextData), now, existing.id);
+            syncMentionRelations(db, existing.id, existing.summary, nextData);
+            const updated = readEntityById(db, worldId, existing.id);
+            if (updated) updatedEntities.push(updated);
+            continue;
+          }
+        }
+
+        const newId = crypto.randomUUID();
+        const type = normalizeEntityType(prop.entityType);
+        const summary = prop.excerpt.trim() || "Criada a partir de notas de sessão.";
+        const dataObj: Record<string, string> = {
+          notes: prop.excerpt.trim(),
+        };
+        db.prepare(
+          `INSERT INTO entities (id, type, name, summary, image_asset_id, data_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, NULL, ?, ?, ?)`
+        ).run(newId, type, cleanName, summary, JSON.stringify(dataObj), now, now);
+        syncMentionRelations(db, newId, summary, dataObj);
+        const created = readEntityById(db, worldId, newId);
+        if (created) createdEntities.push(created);
+      }
+
+      if (addedPromises.length > 0 && sessionId && UUID_RE.test(sessionId)) {
+        const sessRow = db
+          .prepare(`SELECT hooks_text FROM sessions WHERE id = ?`)
+          .get(sessionId) as { hooks_text: string } | undefined;
+        if (sessRow) {
+          const mergedHooks = [
+            sessRow.hooks_text.trim(),
+            ...addedPromises.map((p) => `• ${p}`),
+          ]
+            .filter(Boolean)
+            .join("\n");
+          db.prepare(`UPDATE sessions SET hooks_text = ?, updated_at = ? WHERE id = ?`).run(
+            mergedHooks,
+            now,
+            sessionId
+          );
+        }
+      }
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      return { createdEntities, updatedEntities, addedPromises };
+    });
+  }
+}
+
+function normalizeQuickCaptureCategory(raw: string | undefined): QuickCaptureCategory {
+  switch (raw) {
+    case "npc":
+    case "local":
+    case "promessa":
+    case "cena":
+    case "nota":
+      return raw;
+    default:
+      return "ideia";
+  }
+}
+
+function mapSessionRow(row: SessionRow): SessionLog {
+  return {
+    id: row.id,
+    sessionNumber:
+      row.session_number !== null && row.session_number !== undefined
+        ? Number(row.session_number)
+        : null,
+    title: row.title,
+    playedDate: row.played_date ?? "",
+    summary: row.summary ?? "",
+    content: row.content ?? "",
+    hooksText: row.hooks_text ?? "",
+    moodTags: parseJsonSafe<string[]>(row.mood_tags_json, []),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapQuickCaptureRow(row: QuickCaptureRow): QuickCaptureNote {
+  return {
+    id: row.id,
+    text: row.text,
+    category: normalizeQuickCaptureCategory(row.category),
+    pinned: Boolean(row.pinned),
+    sessionId: row.session_id ?? null,
+    linkedEntityId: row.linked_entity_id ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
 }

@@ -8,6 +8,16 @@ import type {
 } from "./gmScreen.js";
 import type { RadarAnalysisResult } from "./radar.js";
 import type {
+  ApplySessionProposalsResult,
+  ConfirmedSessionProposalInput,
+  CreateQuickCaptureInput,
+  CreateSessionInput,
+  QuickCaptureNote,
+  SessionLog,
+  UpdateQuickCaptureInput,
+  UpdateSessionInput,
+} from "./sessions.js";
+import type {
   CharacterSheet,
   DeletedSheetSnapshot,
   SheetPortraitCrop,
@@ -132,4 +142,25 @@ export interface WorldRepository {
   getRadarReport(worldId: string): Promise<RadarAnalysisResult>;
   dismissRadarAlert(worldId: string, alertKey: string): Promise<RadarAnalysisResult>;
   restoreRadarAlert(worldId: string, alertKey: string): Promise<RadarAnalysisResult>;
+
+  // Sessões e Captura rápida
+  listSessions(worldId: string): Promise<SessionLog[]>;
+  createSession(worldId: string, input: CreateSessionInput): Promise<SessionLog>;
+  updateSession(worldId: string, sessionId: string, input: UpdateSessionInput): Promise<SessionLog | null>;
+  deleteSession(worldId: string, sessionId: string): Promise<SessionLog | null>;
+  restoreSession(worldId: string, snapshot: SessionLog): Promise<SessionLog>;
+
+  listQuickCaptures(worldId: string): Promise<QuickCaptureNote[]>;
+  createQuickCapture(worldId: string, input: CreateQuickCaptureInput): Promise<QuickCaptureNote>;
+  updateQuickCapture(
+    worldId: string,
+    captureId: string,
+    input: UpdateQuickCaptureInput
+  ): Promise<QuickCaptureNote | null>;
+  deleteQuickCapture(worldId: string, captureId: string): Promise<boolean>;
+  applySessionProposals(
+    worldId: string,
+    sessionId: string | null,
+    proposals: ConfirmedSessionProposalInput[]
+  ): Promise<ApplySessionProposalsResult>;
 }
