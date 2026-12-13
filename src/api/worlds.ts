@@ -7,6 +7,12 @@ import type {
   UpdateAiConfigInput,
 } from "../../shared/ai";
 import type {
+  ConfirmGoogleDocsImportInput,
+  GoogleDocsImportBatchResult,
+  GoogleDocsPreviewRequest,
+  GoogleDocsPreviewResult,
+} from "../../shared/googleDocsImport";
+import type {
   BackupConfig,
   BackupOverview,
   BackupSnapshotEntry,
@@ -707,4 +713,36 @@ export function generateWorldImage(
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+export function previewGoogleDocsImport(
+  worldId: string,
+  payload: GoogleDocsPreviewRequest
+): Promise<GoogleDocsPreviewResult> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/import/google-docs/preview`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function confirmGoogleDocsImport(
+  worldId: string,
+  payload: ConfirmGoogleDocsImportInput
+): Promise<GoogleDocsImportBatchResult> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/import/google-docs/confirm`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function undoGoogleDocsImport(
+  worldId: string,
+  batchId: string
+): Promise<{ undone: boolean; deletedDocs: number; deletedEntities: number; deletedRelations: number }> {
+  return request(
+    `/api/worlds/${encodeURIComponent(worldId)}/import/google-docs/${encodeURIComponent(batchId)}/undo`,
+    {
+      method: "POST",
+    }
+  );
 }

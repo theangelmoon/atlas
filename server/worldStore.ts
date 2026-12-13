@@ -43,6 +43,17 @@ import {
 } from "../shared/backup.js";
 import { exportWritingDocumentsFile } from "./documentExport.js";
 import {
+  parseImportedTextForProject,
+  type ConfirmGoogleDocsImportInput,
+  type GoogleDocsImportBatchResult,
+  type GoogleDocsPreviewRequest,
+  type GoogleDocsPreviewResult,
+} from "../shared/googleDocsImport.js";
+import {
+  extractTextFromUploadedFile,
+  fetchGoogleDocAsPlainText,
+} from "./googleDocsImporter.js";
+import {
   DEFAULT_EMOTION_PRESETS,
   countWords,
   createEmptyTipTapDoc,
@@ -620,6 +631,15 @@ function initAndMigrateSchema(db: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS writing_meta_flags (
       flag_key TEXT PRIMARY KEY,
       flag_value TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS import_batches (
+      id TEXT PRIMARY KEY,
+      source_title TEXT NOT NULL,
+      created_document_ids_json TEXT NOT NULL DEFAULT '[]',
+      created_entity_ids_json TEXT NOT NULL DEFAULT '[]',
+      created_relation_ids_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL
     );
   `);
 
@@ -4547,6 +4567,282 @@ export class SqliteWorldRepository implements WorldRepository {
       visualStyleUsed,
       provider: generated.provider,
       model: generated.model,
+    };
+  }
+
+  async previewGoogleDocsImport(
+    worldId: string,
+    request: GoogleDocsPreviewRequest
+  ): Promise<GoogleDocsPreviewResult> {
+    const world = await this.getWorld(worldId);
+    if (!world) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    let sourceTitle = "Documento do Google Docs";
+    let rawText = "";
+
+    if (request.url?.trim()) {
+      const fetched = await fetchGoogleDocAsPlainText(request.url.trim());
+      sourceTitle = fetched.title;
+      rawText = fetched.text;
+    } else if (request.fileBase64?.trim()) {
+      const extracted = extractTextFromUploadedFile(
+        request.fileName ?? "documento.txt",
+        request.fileBase64
+      );
+      sourceTitle = extracted.title;
+      rawText = extracted.text;
+    } else if (request.rawText?.trim()) {
+      sourceTitle =
+        request.fileName?.trim() ||
+        (world.kind === "teatro"
+          ? "Peça importada"
+          : world.kind === "livro"
+            ? "Manuscrito importado"
+            : "Crônica importada");
+      rawText = request.rawText;
+    } else {
+      throw new Error("Cole um texto, escolha um arquivo (.docx/.txt) ou cole um link do Google Docs.");
+    }
+
+    const existingEntities = await this.listEntities(worldId);
+    return parseImportedTextForProject({
+      rawText,
+      sourceTitle,
+      worldKind: world.kind,
+      existingEntities,
+    });
+  }
+
+  async confirmGoogleDocsImport(
+    worldId: string,
+    input: ConfirmGoogleDocsImportInput
+  ): Promise<GoogleDocsImportBatchResult> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const now = new Date().toISOString();
+    const batchId = crypto.randomUUID();
+    const createdDocumentIds: string[] = [];
+    const createdEntityIds: string[] = [];
+    const createdRelationIds: string[] = [];
+
+    withWorldDb(filePath, (db) => {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const orderRow = db
+          .prepare(`SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM writing_documents`)
+          .get() as { max_order: number } | undefined;
+        let nextOrder = Number(orderRow?.max_order ?? -1) + 1;
+
+        const tempDocToUuid = new Map<string, string>();
+        for (const doc of input.documents ?? []) {
+          const newId = crypto.randomUUID();
+          tempDocToUuid.set(doc.tempId, newId);
+        }
+
+        const insertDoc = db.prepare(
+          `INSERT INTO writing_documents (
+            id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+
+        for (const doc of input.documents ?? []) {
+          const docId = tempDocToUuid.get(doc.tempId) ?? crypto.randomUUID();
+          const parentId = doc.parentTempId ? tempDocToUuid.get(doc.parentTempId) ?? null : null;
+          const safeContent = doc.contentJson?.type === "doc" ? doc.contentJson : createEmptyTipTapDoc();
+          const plain = extractPlainTextFromTipTap(safeContent);
+          const words = countWords(plain);
+          const kind = normalizeWritingDocKind(doc.kind);
+
+          insertDoc.run(
+            docId,
+            parentId,
+            kind,
+            (doc.title || "Sem título").trim(),
+            (doc.summary || "").trim(),
+            nextOrder++,
+            JSON.stringify(safeContent),
+            plain,
+            words,
+            500,
+            now,
+            now
+          );
+          createdDocumentIds.push(docId);
+        }
+
+        // Load current entity names to link existing or create new shared entities
+        const entityByNameLower = new Map<string, string>();
+        const existingRows = db
+          .prepare(`SELECT id, name FROM entities`)
+          .all() as Array<{ id: string; name: string }>;
+        for (const row of existingRows) {
+          entityByNameLower.set(row.name.trim().toLowerCase(), row.id);
+        }
+
+        const insertEntity = db.prepare(
+          `INSERT INTO entities (id, type, name, summary, image_asset_id, data_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, NULL, ?, ?, ?)`
+        );
+
+        for (const ent of input.entities ?? []) {
+          const cleanName = (ent.name || "").trim();
+          if (!cleanName) continue;
+          const lower = cleanName.toLowerCase();
+
+          if (ent.existingEntityId) {
+            entityByNameLower.set(lower, ent.existingEntityId);
+            continue;
+          }
+          if (entityByNameLower.has(lower)) {
+            continue;
+          }
+
+          const newEntId = crypto.randomUUID();
+          insertEntity.run(
+            newEntId,
+            normalizeEntityType(ent.type),
+            cleanName,
+            (ent.summary || "").trim(),
+            JSON.stringify({}),
+            now,
+            now
+          );
+          entityByNameLower.set(lower, newEntId);
+          createdEntityIds.push(newEntId);
+        }
+
+        const insertRel = db.prepare(
+          `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, notes, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        );
+        const relPairsSeen = new Set<string>();
+        const existingRels = db
+          .prepare(`SELECT from_entity_id, to_entity_id, relation_type FROM relations`)
+          .all() as Array<{ from_entity_id: string; to_entity_id: string; relation_type: string }>;
+        for (const r of existingRels) {
+          relPairsSeen.add(`${r.from_entity_id}|${r.to_entity_id}|${r.relation_type}`);
+        }
+
+        for (const rel of input.relations ?? []) {
+          const fromId = entityByNameLower.get(rel.fromName.trim().toLowerCase());
+          const toId = entityByNameLower.get(rel.toName.trim().toLowerCase());
+          if (!fromId || !toId || fromId === toId) continue;
+          const relType = (rel.relationType || "ligada_a").trim() || "ligada_a";
+          const key = `${fromId}|${toId}|${relType}`;
+          const reverseKey = `${toId}|${fromId}|${relType}`;
+          if (relPairsSeen.has(key) || relPairsSeen.has(reverseKey)) continue;
+
+          const relId = crypto.randomUUID();
+          insertRel.run(relId, fromId, toId, relType, (rel.note || "").trim(), now, now);
+          relPairsSeen.add(key);
+          createdRelationIds.push(relId);
+        }
+
+        db.prepare(
+          `INSERT INTO import_batches (
+            id, source_title, created_document_ids_json, created_entity_ids_json, created_relation_ids_json, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?)`
+        ).run(
+          batchId,
+          (input.sourceTitle || "Google Docs").trim(),
+          JSON.stringify(createdDocumentIds),
+          JSON.stringify(createdEntityIds),
+          JSON.stringify(createdRelationIds),
+          now
+        );
+
+        db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+        db.exec("COMMIT");
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
+    });
+
+    return {
+      batchId,
+      createdDocumentIds,
+      createdEntityIds,
+      createdRelationIds,
+      summaryText: `Importado: ${createdDocumentIds.length} texto(s), ${createdEntityIds.length} nova(s) entidade(s) e ${createdRelationIds.length} vínculo(s).`,
+    };
+  }
+
+  async undoGoogleDocsImport(
+    worldId: string,
+    batchId: string
+  ): Promise<{ undone: boolean; deletedDocs: number; deletedEntities: number; deletedRelations: number }> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const safeBatchId = assertValidUuid(batchId, "batchId");
+    let deletedDocs = 0;
+    let deletedEntities = 0;
+    let deletedRelations = 0;
+
+    withWorldDb(filePath, (db) => {
+      const row = db
+        .prepare(
+          `SELECT created_document_ids_json, created_entity_ids_json, created_relation_ids_json
+           FROM import_batches WHERE id = ?`
+        )
+        .get(safeBatchId) as
+        | {
+            created_document_ids_json: string;
+            created_entity_ids_json: string;
+            created_relation_ids_json: string;
+          }
+        | undefined;
+
+      if (!row) {
+        throw new Error("Registro desta importação não encontrado para desfazer.");
+      }
+
+      const docIds = JSON.parse(row.created_document_ids_json || "[]") as string[];
+      const entIds = JSON.parse(row.created_entity_ids_json || "[]") as string[];
+      const relIds = JSON.parse(row.created_relation_ids_json || "[]") as string[];
+
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        for (const relId of relIds) {
+          const res = db.prepare(`DELETE FROM relations WHERE id = ?`).run(relId);
+          deletedRelations += Number(res.changes ?? 0);
+        }
+        for (const entId of entIds) {
+          db.prepare(`DELETE FROM relations WHERE from_entity_id = ? OR to_entity_id = ?`).run(
+            entId,
+            entId
+          );
+          const res = db.prepare(`DELETE FROM entities WHERE id = ?`).run(entId);
+          deletedEntities += Number(res.changes ?? 0);
+        }
+        for (const docId of docIds) {
+          const res = db.prepare(`DELETE FROM writing_documents WHERE id = ?`).run(docId);
+          deletedDocs += Number(res.changes ?? 0);
+        }
+        db.prepare(`DELETE FROM import_batches WHERE id = ?`).run(safeBatchId);
+        db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(
+          new Date().toISOString()
+        );
+        db.exec("COMMIT");
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
+    });
+
+    return {
+      undone: true,
+      deletedDocs,
+      deletedEntities,
+      deletedRelations,
     };
   }
 }

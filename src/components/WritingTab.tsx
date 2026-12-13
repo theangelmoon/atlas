@@ -21,6 +21,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  FileUp,
   GripVertical,
   History,
   Italic,
@@ -57,6 +58,7 @@ import {
   restoreWritingDocument,
   restoreWritingVersion,
   runAiAssist,
+  undoGoogleDocsImport,
   updateEmotion,
   updateWritingDocument,
 } from "../api/worlds";
@@ -84,6 +86,7 @@ import {
   type WorldKind,
 } from "../types";
 import { EntityDetailDrawer } from "./EntityDetailDrawer";
+import { GoogleDocsImportModal } from "./GoogleDocsImportModal";
 import {
   EmotionMark,
   FontSizeExtension,
@@ -161,6 +164,7 @@ export function WritingTab({
 
   // Filter excerpts by emotion
   const [emotionFilterId, setEmotionFilterId] = useState<string | null>(null);
+  const [showGoogleDocsModal, setShowGoogleDocsModal] = useState(false);
 
   // Modals / Drawers
   const [showCreateDocModal, setShowCreateDocModal] = useState(false);
@@ -782,6 +786,13 @@ export function WritingTab({
               <button
                 type="button"
                 className="ghost-button"
+                onClick={() => setShowGoogleDocsModal(true)}
+              >
+                <FileUp size={14} /> Importar Google Docs
+              </button>
+              <button
+                type="button"
+                className="ghost-button"
                 onClick={() => {
                   setExportScope("all");
                   setShowExportModal(true);
@@ -926,9 +937,23 @@ export function WritingTab({
           </div>
         )}
 
-        {/* Reuse Create + Export + Confirm modals */}
+        {/* Reuse Create + Export + Google Docs + Confirm modals */}
         {showCreateDocModal && renderCreateDocModal(parents)}
         {showExportModal && renderExportModal()}
+        {showGoogleDocsModal && (
+          <GoogleDocsImportModal
+            worldId={worldId}
+            worldKind={worldKind}
+            onImported={async (res) => {
+              await loadAll();
+              showUndo(res.summaryText, async () => {
+                await undoGoogleDocsImport(worldId, res.batchId);
+                await loadAll();
+              });
+            }}
+            onClose={() => setShowGoogleDocsModal(false)}
+          />
+        )}
         {renderConfirmDeleteDocModal()}
         {renderUndoToast()}
       </section>
@@ -1255,18 +1280,28 @@ export function WritingTab({
               <strong style={{ fontSize: "0.95rem" }}>
                 {isTeatro ? "Atos e Cenas" : isLivro ? "Capítulos e Cenas" : "Crônicas e Textos"}
               </strong>
-              <button
-                type="button"
-                className="primary-button gm-mini-btn"
-                onClick={() => {
-                  setNewDocKind(isTeatro ? "ato" : isLivro ? "capitulo" : "cronica");
-                  setNewDocParentId("");
-                  setNewDocTitle("");
-                  setShowCreateDocModal(true);
-                }}
-              >
-                <Plus size={14} /> Novo
-              </button>
+              <div style={{ display: "flex", gap: 6 }}>
+                <button
+                  type="button"
+                  className="ghost-button gm-mini-btn"
+                  onClick={() => setShowGoogleDocsModal(true)}
+                  title="Importar texto ou arquivo do Google Docs"
+                >
+                  <FileUp size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="primary-button gm-mini-btn"
+                  onClick={() => {
+                    setNewDocKind(isTeatro ? "ato" : isLivro ? "capitulo" : "cronica");
+                    setNewDocParentId("");
+                    setNewDocTitle("");
+                    setShowCreateDocModal(true);
+                  }}
+                >
+                  <Plus size={14} /> Novo
+                </button>
+              </div>
             </div>
 
             <div className="writing-docs-list">
@@ -2478,6 +2513,23 @@ export function WritingTab({
 
       {showCreateDocModal && renderCreateDocModal(parents)}
       {showExportModal && renderExportModal()}
+      {showGoogleDocsModal && (
+        <GoogleDocsImportModal
+          worldId={worldId}
+          worldKind={worldKind}
+          onImported={async (res) => {
+            await loadAll();
+            if (res.createdDocumentIds.length > 0) {
+              setSelectedDocId(res.createdDocumentIds[0]);
+            }
+            showUndo(res.summaryText, async () => {
+              await undoGoogleDocsImport(worldId, res.batchId);
+              await loadAll();
+            });
+          }}
+          onClose={() => setShowGoogleDocsModal(false)}
+        />
+      )}
       {renderConfirmDeleteDocModal()}
       {renderUndoToast()}
     </section>

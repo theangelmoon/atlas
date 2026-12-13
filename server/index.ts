@@ -982,6 +982,40 @@ export async function createAtlasServer(repositoryOrDir?: WorldRepository | stri
     }
   });
 
+  // Importação do Google Docs (pré-visualização, confirmação explícita e desfazer)
+  app.post("/api/worlds/:id/import/google-docs/preview", async (req, res) => {
+    try {
+      const result = await repo.previewGoogleDocsImport(req.params.id, req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao analisar o documento.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/import/google-docs/confirm", async (req, res) => {
+    try {
+      const result = await repo.confirmGoogleDocsImport(req.params.id, req.body ?? {});
+      res.status(201).json(result);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao concluir importação.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/import/google-docs/:batchId/undo", async (req, res) => {
+    try {
+      const result = await repo.undoGoogleDocsImport(req.params.id, req.params.batchId);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao desfazer importação.",
+      });
+    }
+  });
+
   if (isProduction) {
     const distDir = path.resolve(process.cwd(), "dist");
     app.use(express.static(distDir));

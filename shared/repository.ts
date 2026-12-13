@@ -7,6 +7,12 @@ import type {
   UpdateAiConfigInput,
 } from "./ai.js";
 import type {
+  ConfirmGoogleDocsImportInput,
+  GoogleDocsImportBatchResult,
+  GoogleDocsPreviewRequest,
+  GoogleDocsPreviewResult,
+} from "./googleDocsImport.js";
+import type {
   BackupConfig,
   BackupOverview,
   BackupSnapshotEntry,
@@ -256,4 +262,18 @@ export interface WorldRepository {
     worldId: string,
     request: AiImageGenerateRequest
   ): Promise<AiImageGenerateResponse>;
+
+  // Importação do Google Docs (preview, confirmação explícita e desfazer)
+  previewGoogleDocsImport(
+    worldId: string,
+    request: GoogleDocsPreviewRequest
+  ): Promise<GoogleDocsPreviewResult>;
+  confirmGoogleDocsImport(
+    worldId: string,
+    input: ConfirmGoogleDocsImportInput
+  ): Promise<GoogleDocsImportBatchResult>;
+  undoGoogleDocsImport(
+    worldId: string,
+    batchId: string
+  ): Promise<{ undone: boolean; deletedDocs: number; deletedEntities: number; deletedRelations: number }>;
 }
