@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Check, Crop, ImagePlus, Link2, Plus, Trash2, X } from "lucide-react";
+import { Check, Crop, ImagePlus, Link2, Plus, Sparkles, Trash2, X } from "lucide-react";
 import {
   createEntity,
   createRelation,
@@ -17,6 +17,7 @@ import {
   type RelationKind,
   type WorldEntity,
 } from "../types";
+import { AiImageModal } from "./AiImageModal";
 import {
   CircleImageCropper,
   prepareEntityImage,
@@ -24,6 +25,13 @@ import {
 } from "./CircleImageCropper";
 import { CircularCrest } from "./CircularCrest";
 import { ColorWheelPicker } from "./ColorWheelPicker";
+
+function getImageTargetForEntity(entityType: EntityType): "crest" | "portrait" | "item" | "location" {
+  if (entityType === "casa") return "crest";
+  if (entityType === "personagem") return "portrait";
+  if (entityType === "item") return "item";
+  return "location";
+}
 
 interface EntityDetailDrawerProps {
   worldId: string;
@@ -63,6 +71,7 @@ export function EntityDetailDrawer({
   const [summary, setSummary] = useState(entity.summary);
   const [dataMap, setDataMap] = useState<Record<string, string>>(entity.data);
   const [showCropper, setShowCropper] = useState(false);
+  const [showAiImageModal, setShowAiImageModal] = useState(false);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [error, setError] = useState<string | null>(null);
 
@@ -301,6 +310,15 @@ export function EntityDetailDrawer({
                 {entity.imageUrl ? "Trocar imagem" : "Brasão / imagem"}
                 <input type="file" accept="image/*" style={{ display: "none" }} onChange={handleImageUpload} />
               </label>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ fontSize: "0.78rem", padding: "6px 10px" }}
+                onClick={() => setShowAiImageModal(true)}
+              >
+                <Sparkles size={14} />
+                Gerar com IA
+              </button>
               {entity.imageUrl ? (
                 <button
                   type="button"
@@ -598,6 +616,34 @@ export function EntityDetailDrawer({
           <Trash2 size={15} /> Apagar entidade do mundo
         </button>
       </div>
+
+      {showAiImageModal ? (
+        <AiImageModal
+          worldId={worldId}
+          targetKind={getImageTargetForEntity(type)}
+          entityId={entity.id}
+          defaultPrompt={[name || entity.name, summary, dataMap.aparencia, dataMap.lema]
+            .filter((v) => v && v.trim())
+            .join(" — ")}
+          onAcceptImage={async (imageDataUrl) => {
+            const resetCrop = {
+              ...dataMap,
+              imagem_escala: "1",
+              imagem_x: "0",
+              imagem_y: "0",
+            };
+            setDataMap(resetCrop);
+            await updateEntity(worldId, entity.id, {
+              imageDataUrl,
+              data: resetCrop,
+            });
+            setShowCropper(true);
+            await onDataChanged();
+            setSaveState("saved");
+          }}
+          onClose={() => setShowAiImageModal(false)}
+        />
+      ) : null}
     </aside>
   );
 }

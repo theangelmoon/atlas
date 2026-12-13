@@ -1,6 +1,9 @@
 import {
+  DEFAULT_IMAGE_MODELS_BY_PROVIDER,
+  DEFAULT_IMAGE_URLS_BY_PROVIDER,
   DEFAULT_MODELS_BY_PROVIDER,
   DEFAULT_URLS_BY_PROVIDER,
+  type AiImageProviderKind,
   type AiProviderKind,
 } from "../shared/ai.js";
 
@@ -10,6 +13,10 @@ export interface StoredAiConfig {
   model: string;
   baseUrl: string;
   apiKey: string;
+  imageProvider: AiImageProviderKind;
+  imageModel: string;
+  imageBaseUrl: string;
+  imageApiKey: string;
   updatedAt: string;
 }
 
@@ -30,7 +37,25 @@ export interface AiTextProvider {
   generateText(config: StoredAiConfig, request: GenerateTextRequest): Promise<GenerateTextResult>;
 }
 
+export interface GenerateImageRequest {
+  prompt: string;
+  aspectRatio?: "1:1" | "16:9";
+}
+
+export interface GenerateImageResult {
+  imageDataUrl: string;
+  provider: AiImageProviderKind;
+  model: string;
+}
+
+export interface AiImageProvider {
+  generateImage(config: StoredAiConfig, request: GenerateImageRequest): Promise<GenerateImageResult>;
+}
+
+export type AiCombinedProvider = AiTextProvider & AiImageProvider;
+
 const REQUEST_TIMEOUT_MS = 60_000;
+const IMAGE_TIMEOUT_MS = 90_000;
 
 export function maskApiKey(key: string): string {
   const clean = key.trim();
@@ -50,7 +75,21 @@ export function resolveEffectiveApiKey(config: StoredAiConfig): string {
   return "";
 }
 
-export class StandardAiTextProvider implements AiTextProvider {
+export function resolveEffectiveImageApiKey(config: StoredAiConfig): string {
+  if (config.imageApiKey.trim()) return config.imageApiKey.trim();
+  if (config.imageProvider === config.provider && config.apiKey.trim()) {
+    return config.apiKey.trim();
+  }
+  if (config.imageProvider === "gemini") {
+    return (process.env.GEMINI_API_KEY || "").trim();
+  }
+  if (config.imageProvider === "openai" || config.imageProvider === "custom_openai") {
+    return (process.env.OPENAI_API_KEY || "").trim();
+  }
+  return "";
+}
+
+export class StandardAiTextProvider implements AiCombinedProvider {
   async generateText(
     config: StoredAiConfig,
     request: GenerateTextRequest
@@ -183,6 +222,165 @@ export class StandardAiTextProvider implements AiTextProvider {
       throw new Error("O provedor de IA não retornou texto.");
     }
     return { text, provider, model };
+  }
+
+  async generateImage(
+    config: StoredAiConfig,
+    request: GenerateImageRequest
+  ): Promise<GenerateImageResult> {
+    const provider = config.imageProvider;
+    const model = (config.imageModel || DEFAULT_IMAGE_MODELS_BY_PROVIDER[provider]).trim();
+    const baseUrl = (config.imageBaseUrl || DEFAULT_IMAGE_URLS_BY_PROVIDER[provider])
+      .trim()
+      .replace(/\/+$/, "");
+    const apiKey = resolveEffectiveImageApiKey(config);
+
+    if (provider === "gemini") {
+      if (!apiKey) {
+        throw new Error(
+          "Configure sua chave de API do Google Gemini em 'Configurar IA' antes de gerar imagens."
+        );
+      }
+
+      if (model.toLowerCase().includes("imagen")) {
+        const endpoint = `${baseUrl}/models/${encodeURIComponent(model)}:predict?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS),
+          body: JSON.stringify({
+            instances: [{ prompt: request.prompt }],
+            parameters: {
+              sampleCount: 1,
+              aspectRatio: request.aspectRatio === "16:9" ? "16:9" : "1:1",
+            },
+          }),
+        });
+
+        if (!res.ok) {
+          const body = await res.text();
+          throw new Error(`Gemini Imagen retornou erro (${res.status}): ${body.slice(0, 220)}`);
+        }
+
+        const data = (await res.json()) as {
+          predictions?: Array<{ bytesBase64Encoded?: string; mimeType?: string }>;
+        };
+        const pred = data.predictions?.[0];
+        if (!pred?.bytesBase64Encoded) {
+          throw new Error("O Gemini Imagen não retornou nenhuma imagem na resposta.");
+        }
+        const mime = pred.mimeType || "image/png";
+        return {
+          imageDataUrl: `data:${mime};base64,${pred.bytesBase64Encoded}`,
+          provider,
+          model,
+        };
+      }
+
+      const endpoint = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS),
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: request.prompt }] }],
+          generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
+        }),
+      });
+
+      if (!res.ok) {
+        const body = await res.text();
+        throw new Error(`Gemini retornou erro (${res.status}): ${body.slice(0, 220)}`);
+      }
+
+      const data = (await res.json()) as {
+        candidates?: Array<{
+          content?: {
+            parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }>;
+          };
+        }>;
+      };
+      const parts = data.candidates?.[0]?.content?.parts ?? [];
+      const imgPart = parts.find((p) => p.inlineData?.data);
+      if (!imgPart?.inlineData?.data) {
+        throw new Error("O modelo Gemini não retornou imagem na resposta.");
+      }
+      const mime = imgPart.inlineData.mimeType || "image/png";
+      return {
+        imageDataUrl: `data:${mime};base64,${imgPart.inlineData.data}`,
+        provider,
+        model,
+      };
+    }
+
+    // openai & custom_openai
+    if (provider === "openai" && !apiKey) {
+      throw new Error(
+        "Configure sua chave de API da OpenAI em 'Configurar IA' antes de gerar imagens."
+      );
+    }
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (apiKey) {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
+
+    const isDallE = model.toLowerCase().startsWith("dall-e");
+    const size =
+      request.aspectRatio === "16:9"
+        ? isDallE
+          ? "1792x1024"
+          : "1536x1024"
+        : "1024x1024";
+
+    const res = await fetch(`${baseUrl}/images/generations`, {
+      method: "POST",
+      headers,
+      signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS),
+      body: JSON.stringify({
+        model,
+        prompt: request.prompt,
+        n: 1,
+        size,
+        ...(isDallE || provider === "custom_openai" ? { response_format: "b64_json" } : {}),
+      }),
+    });
+
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(
+        `Provedor de imagem retornou erro (${res.status}): ${body.slice(0, 220)}`
+      );
+    }
+
+    const data = (await res.json()) as {
+      data?: Array<{ b64_json?: string; url?: string }>;
+    };
+    const item = data.data?.[0];
+    if (item?.b64_json) {
+      return {
+        imageDataUrl: `data:image/png;base64,${item.b64_json}`,
+        provider,
+        model,
+      };
+    }
+    if (item?.url) {
+      const imgRes = await fetch(item.url, { signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) });
+      if (!imgRes.ok) {
+        throw new Error(`Falha ao baixar a imagem gerada (${imgRes.status}).`);
+      }
+      const mime = imgRes.headers.get("content-type")?.split(";")[0] || "image/png";
+      const buf = Buffer.from(await imgRes.arrayBuffer());
+      return {
+        imageDataUrl: `data:${mime};base64,${buf.toString("base64")}`,
+        provider,
+        model,
+      };
+    }
+
+    throw new Error("O provedor de IA não retornou dados de imagem.");
   }
 }
 

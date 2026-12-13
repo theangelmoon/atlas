@@ -971,6 +971,17 @@ export async function createAtlasServer(repositoryOrDir?: WorldRepository | stri
     }
   });
 
+  app.post("/api/worlds/:id/ai/image", async (req, res) => {
+    try {
+      const result = await repo.generateWorldImage(req.params.id, req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao gerar imagem com a IA.",
+      });
+    }
+  });
+
   if (isProduction) {
     const distDir = path.resolve(process.cwd(), "dist");
     app.use(express.static(distDir));

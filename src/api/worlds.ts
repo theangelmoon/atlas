@@ -2,6 +2,8 @@ import type {
   AiAssistRequest,
   AiAssistResponse,
   AiConfigView,
+  AiImageGenerateRequest,
+  AiImageGenerateResponse,
   UpdateAiConfigInput,
 } from "../../shared/ai";
 import type {
@@ -692,6 +694,16 @@ export function runAiAssist(
   payload: AiAssistRequest
 ): Promise<AiAssistResponse> {
   return request(`/api/worlds/${encodeURIComponent(worldId)}/ai/assist`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function generateWorldImage(
+  worldId: string,
+  payload: AiImageGenerateRequest
+): Promise<AiImageGenerateResponse> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/ai/image`, {
     method: "POST",
     body: JSON.stringify(payload),
   });

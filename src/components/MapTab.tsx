@@ -10,12 +10,14 @@ import {
   Maximize2,
   Plus,
   RotateCcw,
+  Sparkles,
   Trash2,
   Unlock,
   X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { AiImageModal } from "./AiImageModal";
 import {
   createMap,
   createMarker,
@@ -356,6 +358,51 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
     }
   }
 
+  const [aiMapMode, setAiMapMode] = useState<"create" | "replace" | null>(null);
+
+  async function handleAcceptAiMapImage(imageDataUrl: string) {
+    const dims = await new Promise<{ width: number; height: number }>((resolve) => {
+      const img = new Image();
+      img.onload = () =>
+        resolve({ width: img.naturalWidth || 1600, height: img.naturalHeight || 900 });
+      img.onerror = () => resolve({ width: 1600, height: 900 });
+      img.src = imageDataUrl;
+    });
+
+    if (aiMapMode === "replace" && activeMap) {
+      const updated = await updateMap(worldId, activeMap.id, {
+        imageDataUrl,
+        width: dims.width,
+        height: dims.height,
+      });
+      await reloadData(updated.id);
+      fitMapToScreen(updated);
+    } else {
+      const created = await createMap(worldId, {
+        name: maps.length === 0 ? "Mapa principal" : `Mapa ${maps.length + 1}`,
+        imageDataUrl,
+        width: dims.width,
+        height: dims.height,
+      });
+      await reloadData(created.id);
+      fitMapToScreen(created);
+    }
+  }
+
+  const aiMapModal = aiMapMode ? (
+    <AiImageModal
+      worldId={worldId}
+      targetKind="map"
+      defaultPrompt={
+        activeMap && aiMapMode === "replace"
+          ? `Mapa cartográfico para ${activeMap.name}, com relevo claro, caminhos e regiões distintas`
+          : "Mapa cartográfico completo com regiões, montanhas, florestas, litoral e rotas de viagem"
+      }
+      onAcceptImage={handleAcceptAiMapImage}
+      onClose={() => setAiMapMode(null)}
+    />
+  ) : null;
+
   function handleFileInputChange(event: ChangeEvent<HTMLInputElement>, replaceExisting = false) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -653,21 +700,32 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
           WebP). Depois você poderá marcar cidades, casas e locais ligados às entidades do projeto.
         </p>
         {error ? <div className="error-banner">{error}</div> : null}
-        <label className="btn btn-primary" style={{ cursor: "pointer" }}>
-          <ImagePlus size={18} />
-          {uploading ? "Importando mapa..." : "Importar imagem do mapa"}
-          <input
-            type="file"
-            accept="image/*"
-            style={{ display: "none" }}
-            disabled={uploading}
-            onChange={(event) => handleFileInputChange(event, false)}
-          />
-        </label>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+          <label className="btn btn-primary" style={{ cursor: "pointer" }}>
+            <ImagePlus size={18} />
+            {uploading ? "Importando mapa..." : "Importar imagem do mapa"}
+            <input
+              type="file"
+              accept="image/*"
+              style={{ display: "none" }}
+              disabled={uploading}
+              onChange={(event) => handleFileInputChange(event, false)}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setAiMapMode("create")}
+          >
+            <Sparkles size={16} />
+            Gerar mapa com IA
+          </button>
+        </div>
         <p className="resolution-hint" style={{ marginTop: 14 }}>
           Recomendado para mapas: <strong>1600×900 px a 2400×1600 px</strong> (PNG, JPG ou WebP — imagens
           maiores são ajustadas automaticamente para manter o zoom leve).
         </p>
+        {aiMapModal}
       </div>
     );
   }
@@ -803,6 +861,17 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
               onChange={(event) => handleFileInputChange(event, false)}
             />
           </label>
+
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ padding: "8px 12px" }}
+            onClick={() => setAiMapMode("replace")}
+            title="Gerar nova imagem para este mapa mantendo o estilo visual do mundo"
+          >
+            <Sparkles size={15} />
+            Gerar com IA
+          </button>
 
           <button
             type="button"
@@ -1312,6 +1381,8 @@ export function MapTab({ worldId, onEntitiesCountChange }: MapTabProps) {
           </button>
         </div>
       ) : null}
+
+      {aiMapModal}
     </div>
   );
 }

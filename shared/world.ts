@@ -188,6 +188,7 @@ export interface WorldSummary {
   id: string;
   name: string;
   tagline: string;
+  visualStyle: string;
   kind: WorldKind;
   coverPreset: CoverPreset;
   coverAssetId: string | null;
@@ -201,6 +202,7 @@ export interface WorldSummary {
 export interface CreateWorldInput {
   name: string;
   tagline?: string;
+  visualStyle?: string;
   kind: WorldKind;
   coverPreset: CoverPreset;
   coverImage?: string | null;
@@ -209,6 +211,7 @@ export interface CreateWorldInput {
 export interface UpdateWorldInput {
   name?: string;
   tagline?: string;
+  visualStyle?: string;
   kind?: WorldKind;
   coverPreset?: CoverPreset;
   coverImage?: string | null;

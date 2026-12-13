@@ -2,6 +2,8 @@ import type {
   AiAssistRequest,
   AiAssistResponse,
   AiConfigView,
+  AiImageGenerateRequest,
+  AiImageGenerateResponse,
   UpdateAiConfigInput,
 } from "./ai.js";
 import type {
@@ -250,4 +252,8 @@ export interface WorldRepository {
   getAiConfig(): Promise<AiConfigView>;
   updateAiConfig(input: UpdateAiConfigInput): Promise<AiConfigView>;
   runAiAssist(worldId: string, request: AiAssistRequest): Promise<AiAssistResponse>;
+  generateWorldImage(
+    worldId: string,
+    request: AiImageGenerateRequest
+  ): Promise<AiImageGenerateResponse>;
 }

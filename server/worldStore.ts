@@ -4,12 +4,18 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
+  DEFAULT_IMAGE_MODELS_BY_PROVIDER,
+  DEFAULT_IMAGE_URLS_BY_PROVIDER,
   DEFAULT_MODELS_BY_PROVIDER,
   DEFAULT_URLS_BY_PROVIDER,
   buildWorldContextSummary,
+  buildWorldImagePrompt,
   type AiAssistRequest,
   type AiAssistResponse,
   type AiConfigView,
+  type AiImageGenerateRequest,
+  type AiImageGenerateResponse,
+  type AiImageProviderKind,
   type AiImprovPlaceSuggestion,
   type AiProviderKind,
   type UpdateAiConfigInput,
@@ -19,7 +25,8 @@ import {
   extractJsonObjectSafe,
   maskApiKey,
   resolveEffectiveApiKey,
-  type AiTextProvider,
+  resolveEffectiveImageApiKey,
+  type AiCombinedProvider,
   type StoredAiConfig,
 } from "./aiProvider.js";
 import {
@@ -137,6 +144,7 @@ interface WorldMetaRow {
   world_id: string;
   name: string;
   tagline: string;
+  visual_style?: string;
   kind: string;
   cover_preset: string;
   cover_asset_id: string | null;
@@ -412,6 +420,7 @@ function initAndMigrateSchema(db: DatabaseSync): void {
       world_id TEXT NOT NULL,
       name TEXT NOT NULL,
       tagline TEXT NOT NULL DEFAULT '',
+      visual_style TEXT NOT NULL DEFAULT '',
       kind TEXT NOT NULL DEFAULT 'rpg',
       cover_preset TEXT NOT NULL DEFAULT 'atlas',
       cover_asset_id TEXT,
@@ -635,6 +644,10 @@ function initAndMigrateSchema(db: DatabaseSync): void {
     db.exec(`ALTER TABLE map_markers ADD COLUMN locked INTEGER NOT NULL DEFAULT 0;`);
   }
 
+  if (!hasColumn(db, "world_meta", "visual_style")) {
+    db.exec(`ALTER TABLE world_meta ADD COLUMN visual_style TEXT NOT NULL DEFAULT '';`);
+  }
+
   const row = db
     .prepare(
       `SELECT world_id, kind, cover_preset, cover_asset_id, cover_image, created_at, updated_at
@@ -820,7 +833,7 @@ function readWorldSummaryFromFile(filePath: string): WorldSummary {
   return withWorldDb(filePath, (db) => {
     const row = db
       .prepare(
-        `SELECT world_id, name, tagline, kind, cover_preset, cover_asset_id, cover_image, enabled_tabs_json, created_at, updated_at
+        `SELECT world_id, name, tagline, visual_style, kind, cover_preset, cover_asset_id, cover_image, enabled_tabs_json, created_at, updated_at
          FROM world_meta
          WHERE id = 1`
       )
@@ -857,6 +870,7 @@ function readWorldSummaryFromFile(filePath: string): WorldSummary {
       id: row.world_id,
       name: row.name,
       tagline: row.tagline ?? "",
+      visualStyle: row.visual_style ?? "",
       kind,
       coverPreset: normalizeCoverPreset(row.cover_preset),
       coverAssetId: row.cover_asset_id ?? null,
@@ -1318,12 +1332,12 @@ export class SqliteWorldRepository implements WorldRepository {
   readonly trashDir: string;
   readonly backupConfigPath: string;
   readonly aiConfigPath: string;
-  private readonly aiProvider: AiTextProvider;
+  private readonly aiProvider: AiCombinedProvider;
   private backupTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     worldsDir = path.resolve(process.cwd(), "mundos"),
-    aiProvider: AiTextProvider = new StandardAiTextProvider()
+    aiProvider: AiCombinedProvider = new StandardAiTextProvider()
   ) {
     this.worldsDir = worldsDir;
     this.trashDir = path.join(worldsDir, "_lixeira");
@@ -1342,6 +1356,10 @@ export class SqliteWorldRepository implements WorldRepository {
       model: DEFAULT_MODELS_BY_PROVIDER.ollama,
       baseUrl: DEFAULT_URLS_BY_PROVIDER.ollama,
       apiKey: "",
+      imageProvider: "openai",
+      imageModel: DEFAULT_IMAGE_MODELS_BY_PROVIDER.openai,
+      imageBaseUrl: DEFAULT_IMAGE_URLS_BY_PROVIDER.openai,
+      imageApiKey: "",
       updatedAt: now,
     };
 
@@ -1357,6 +1375,14 @@ export class SqliteWorldRepository implements WorldRepository {
         raw.provider === "custom_openai"
           ? raw.provider
           : "ollama";
+      const imageProvider: AiImageProviderKind =
+        raw.imageProvider === "gemini" ||
+        raw.imageProvider === "custom_openai" ||
+        raw.imageProvider === "openai"
+          ? raw.imageProvider
+          : provider === "gemini"
+            ? "gemini"
+            : "openai";
       return {
         id: typeof raw.id === "string" && UUID_RE.test(raw.id) ? raw.id : defaults.id,
         provider,
@@ -1369,6 +1395,16 @@ export class SqliteWorldRepository implements WorldRepository {
             ? raw.baseUrl.trim()
             : DEFAULT_URLS_BY_PROVIDER[provider],
         apiKey: typeof raw.apiKey === "string" ? raw.apiKey : "",
+        imageProvider,
+        imageModel:
+          typeof raw.imageModel === "string" && raw.imageModel.trim()
+            ? raw.imageModel.trim()
+            : DEFAULT_IMAGE_MODELS_BY_PROVIDER[imageProvider],
+        imageBaseUrl:
+          typeof raw.imageBaseUrl === "string" && raw.imageBaseUrl.trim()
+            ? raw.imageBaseUrl.trim()
+            : DEFAULT_IMAGE_URLS_BY_PROVIDER[imageProvider],
+        imageApiKey: typeof raw.imageApiKey === "string" ? raw.imageApiKey : "",
         updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : now,
       };
     } catch {
@@ -1378,6 +1414,7 @@ export class SqliteWorldRepository implements WorldRepository {
 
   private toAiConfigView(cfg: StoredAiConfig): AiConfigView {
     const effectiveKey = resolveEffectiveApiKey(cfg);
+    const effectiveImageKey = resolveEffectiveImageApiKey(cfg);
     return {
       id: cfg.id,
       provider: cfg.provider,
@@ -1385,6 +1422,11 @@ export class SqliteWorldRepository implements WorldRepository {
       baseUrl: cfg.baseUrl,
       hasApiKey: effectiveKey.length > 0,
       apiKeyMasked: maskApiKey(effectiveKey),
+      imageProvider: cfg.imageProvider,
+      imageModel: cfg.imageModel,
+      imageBaseUrl: cfg.imageBaseUrl,
+      hasImageApiKey: effectiveImageKey.length > 0,
+      imageApiKeyMasked: maskApiKey(effectiveImageKey),
       updatedAt: cfg.updatedAt,
     };
   }
@@ -1611,12 +1653,13 @@ export class SqliteWorldRepository implements WorldRepository {
       const coverAssetId = saveImageAsset(db, input.coverImage ?? null, null);
       db.prepare(
         `INSERT INTO world_meta (
-          id, world_id, name, tagline, kind, cover_preset, cover_asset_id, cover_image, enabled_tabs_json, created_at, updated_at
-        ) VALUES (1, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
+          id, world_id, name, tagline, visual_style, kind, cover_preset, cover_asset_id, cover_image, enabled_tabs_json, created_at, updated_at
+        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
       ).run(
         id,
         trimmedName,
         (input.tagline ?? "").trim(),
+        (input.visualStyle ?? "").trim(),
         kind,
         coverPreset,
         coverAssetId,
@@ -1642,6 +1685,8 @@ export class SqliteWorldRepository implements WorldRepository {
     }
 
     const nextTagline = input.tagline !== undefined ? input.tagline : current.tagline;
+    const nextVisualStyle =
+      input.visualStyle !== undefined ? input.visualStyle.trim() : current.visualStyle;
     const nextKind = input.kind !== undefined ? normalizeKind(input.kind) : current.kind;
     const nextCoverPreset =
       input.coverPreset !== undefined ? normalizeCoverPreset(input.coverPreset) : current.coverPreset;
@@ -1654,6 +1699,7 @@ export class SqliteWorldRepository implements WorldRepository {
         `UPDATE world_meta
          SET name = ?,
              tagline = ?,
+             visual_style = ?,
              kind = ?,
              cover_preset = ?,
              cover_asset_id = ?,
@@ -1664,6 +1710,7 @@ export class SqliteWorldRepository implements WorldRepository {
       ).run(
         nextName,
         nextTagline,
+        nextVisualStyle,
         nextKind,
         nextCoverPreset,
         nextCoverAssetId,
@@ -4234,12 +4281,43 @@ export class SqliteWorldRepository implements WorldRepository {
       apiKey = input.apiKey.trim();
     }
 
+    const imageProvider: AiImageProviderKind =
+      input.imageProvider === "openai" ||
+      input.imageProvider === "gemini" ||
+      input.imageProvider === "custom_openai"
+        ? input.imageProvider
+        : current.imageProvider;
+    const imageProviderChanged = imageProvider !== current.imageProvider;
+    const imageModel =
+      input.imageModel !== undefined && input.imageModel.trim()
+        ? input.imageModel.trim()
+        : imageProviderChanged
+          ? DEFAULT_IMAGE_MODELS_BY_PROVIDER[imageProvider]
+          : current.imageModel;
+    const imageBaseUrl =
+      input.imageBaseUrl !== undefined && input.imageBaseUrl.trim()
+        ? input.imageBaseUrl.trim()
+        : imageProviderChanged
+          ? DEFAULT_IMAGE_URLS_BY_PROVIDER[imageProvider]
+          : current.imageBaseUrl;
+
+    let imageApiKey = current.imageApiKey;
+    if (input.clearImageApiKey) {
+      imageApiKey = "";
+    } else if (input.imageApiKey !== undefined && input.imageApiKey.trim()) {
+      imageApiKey = input.imageApiKey.trim();
+    }
+
     const next: StoredAiConfig = {
       id: current.id,
       provider,
       model,
       baseUrl,
       apiKey,
+      imageProvider,
+      imageModel,
+      imageBaseUrl,
+      imageApiKey,
       updatedAt: new Date().toISOString(),
     };
 
@@ -4430,6 +4508,43 @@ export class SqliteWorldRepository implements WorldRepository {
 
     return {
       suggestionText: generated.text,
+      provider: generated.provider,
+      model: generated.model,
+    };
+  }
+
+  async generateWorldImage(
+    worldId: string,
+    request: AiImageGenerateRequest
+  ): Promise<AiImageGenerateResponse> {
+    const world = await this.getWorld(worldId);
+    if (!world) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const entities = request.entityId ? await this.listEntities(worldId) : [];
+    const entity = request.entityId
+      ? entities.find((e) => e.id === request.entityId) ?? null
+      : null;
+
+    const { prompt, visualStyleUsed } = buildWorldImagePrompt({
+      world,
+      targetKind: request.targetKind,
+      userPrompt: request.prompt,
+      entity,
+      visualStyleOverride: request.visualStyleOverride,
+    });
+
+    const config = this.readStoredAiConfig();
+    const generated = await this.aiProvider.generateImage(config, {
+      prompt,
+      aspectRatio: request.aspectRatio ?? (request.targetKind === "map" ? "16:9" : "1:1"),
+    });
+
+    return {
+      imageDataUrl: generated.imageDataUrl,
+      promptUsed: prompt,
+      visualStyleUsed,
       provider: generated.provider,
       model: generated.model,
     };
