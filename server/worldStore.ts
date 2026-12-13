@@ -15,6 +15,26 @@ import {
   type UpdateBackupConfigInput,
   type WorldExportBundle,
 } from "../shared/backup.js";
+import { exportWritingDocumentsFile } from "./documentExport.js";
+import {
+  DEFAULT_EMOTION_PRESETS,
+  countWords,
+  createEmptyTipTapDoc,
+  extractPlainTextFromTipTap,
+  stripEmotionFromTipTapDoc,
+  syncEmotionInTipTapDoc,
+  type CreateEmotionInput,
+  type CreateWritingDocumentInput,
+  type DocumentExportFormat,
+  type DocumentExportScope,
+  type EmotionTag,
+  type UpdateEmotionInput,
+  type UpdateWritingDocumentInput,
+  type WritingDocKind,
+  type WritingDocument,
+  type WritingJsonContent,
+  type WritingVersionSnapshot,
+} from "../shared/writing.js";
 import type {
   BinaryAsset,
   CreateSheetInput,
@@ -235,6 +255,42 @@ interface QuickCaptureRow {
   pinned: number;
   session_id: string | null;
   linked_entity_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface WritingDocumentRow {
+  id: string;
+  parent_id: string | null;
+  kind: string;
+  title: string;
+  summary: string;
+  sort_order: number;
+  content_json: string;
+  plain_text: string;
+  word_count: number;
+  daily_word_goal: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface WritingVersionRow {
+  id: string;
+  document_id: string;
+  label: string;
+  title: string;
+  content_json: string;
+  plain_text: string;
+  word_count: number;
+  created_at: string;
+}
+
+interface EmotionTagRow {
+  id: string;
+  name: string;
+  color: string;
+  is_default: number;
+  sort_order: number;
   created_at: string;
   updated_at: string;
 }
@@ -492,6 +548,49 @@ function initAndMigrateSchema(db: DatabaseSync): void {
       updated_at TEXT NOT NULL,
       FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE SET NULL,
       FOREIGN KEY (linked_entity_id) REFERENCES entities(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS writing_documents (
+      id TEXT PRIMARY KEY,
+      parent_id TEXT,
+      kind TEXT NOT NULL DEFAULT 'capitulo',
+      title TEXT NOT NULL,
+      summary TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      content_json TEXT NOT NULL,
+      plain_text TEXT NOT NULL DEFAULT '',
+      word_count INTEGER NOT NULL DEFAULT 0,
+      daily_word_goal INTEGER NOT NULL DEFAULT 500,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (parent_id) REFERENCES writing_documents(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS writing_versions (
+      id TEXT PRIMARY KEY,
+      document_id TEXT NOT NULL,
+      label TEXT NOT NULL DEFAULT '',
+      title TEXT NOT NULL,
+      content_json TEXT NOT NULL,
+      plain_text TEXT NOT NULL DEFAULT '',
+      word_count INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (document_id) REFERENCES writing_documents(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS emotion_tags (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      color TEXT NOT NULL,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS writing_meta_flags (
+      flag_key TEXT PRIMARY KEY,
+      flag_value TEXT NOT NULL
     );
   `);
 
@@ -3464,6 +3563,559 @@ export class SqliteWorldRepository implements WorldRepository {
       content: formatWorldAsMarkdown(bundle),
     };
   }
+
+  async listWritingDocuments(worldId: string): Promise<WritingDocument[]> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const rows = db
+        .prepare(
+          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+           FROM writing_documents
+           ORDER BY sort_order ASC, created_at ASC`
+        )
+        .all() as unknown as WritingDocumentRow[];
+      return rows.map(mapWritingDocumentRow);
+    });
+  }
+
+  async createWritingDocument(
+    worldId: string,
+    input: CreateWritingDocumentInput
+  ): Promise<WritingDocument> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const trimmedTitle = input.title.trim();
+    if (!trimmedTitle) {
+      throw new Error("Dê um título ao texto, capítulo ou cena.");
+    }
+
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const contentJson = input.contentJson ?? createEmptyTipTapDoc();
+    const plainText = extractPlainTextFromTipTap(contentJson);
+    const wordCount = countWords(plainText);
+    const kind = normalizeWritingDocKind(input.kind);
+
+    return withWorldDb(filePath, (db) => {
+      const maxOrderRow = db
+        .prepare(`SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM writing_documents`)
+        .get() as { max_order: number } | undefined;
+      const sortOrder =
+        input.sortOrder !== undefined ? input.sortOrder : Number(maxOrderRow?.max_order ?? -1) + 1;
+
+      db.prepare(
+        `INSERT INTO writing_documents (
+           id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        id,
+        input.parentId && UUID_RE.test(input.parentId) ? input.parentId : null,
+        kind,
+        trimmedTitle,
+        (input.summary ?? "").trim(),
+        sortOrder,
+        JSON.stringify(contentJson),
+        plainText,
+        wordCount,
+        Math.max(50, Math.trunc(Number(input.dailyWordGoal) || 500)),
+        now,
+        now
+      );
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      const row = db
+        .prepare(
+          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+           FROM writing_documents WHERE id = ?`
+        )
+        .get(id) as unknown as WritingDocumentRow;
+      return mapWritingDocumentRow(row);
+    });
+  }
+
+  async updateWritingDocument(
+    worldId: string,
+    docId: string,
+    input: UpdateWritingDocumentInput
+  ): Promise<WritingDocument | null> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) return null;
+    const safeId = assertValidUuid(docId, "documento de escrita");
+
+    return withWorldDb(filePath, (db) => {
+      const current = db
+        .prepare(
+          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+           FROM writing_documents WHERE id = ?`
+        )
+        .get(safeId) as unknown as WritingDocumentRow | undefined;
+      if (!current) return null;
+
+      const mapped = mapWritingDocumentRow(current);
+      const nextContent = input.contentJson ?? mapped.contentJson;
+      const nextPlain = extractPlainTextFromTipTap(nextContent);
+      const nextWordCount = countWords(nextPlain);
+      const now = new Date().toISOString();
+
+      db.prepare(
+        `UPDATE writing_documents SET
+           parent_id = ?,
+           kind = ?,
+           title = ?,
+           summary = ?,
+           sort_order = ?,
+           content_json = ?,
+           plain_text = ?,
+           word_count = ?,
+           daily_word_goal = ?,
+           updated_at = ?
+         WHERE id = ?`
+      ).run(
+        input.parentId !== undefined ? input.parentId : mapped.parentId,
+        input.kind !== undefined ? normalizeWritingDocKind(input.kind) : mapped.kind,
+        input.title !== undefined ? input.title.trim() || mapped.title : mapped.title,
+        input.summary !== undefined ? input.summary.trim() : mapped.summary,
+        input.sortOrder !== undefined ? Math.trunc(input.sortOrder) : mapped.sortOrder,
+        JSON.stringify(nextContent),
+        nextPlain,
+        nextWordCount,
+        input.dailyWordGoal !== undefined
+          ? Math.max(50, Math.trunc(input.dailyWordGoal))
+          : mapped.dailyWordGoal,
+        now,
+        safeId
+      );
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      const row = db
+        .prepare(
+          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+           FROM writing_documents WHERE id = ?`
+        )
+        .get(safeId) as unknown as WritingDocumentRow;
+      return mapWritingDocumentRow(row);
+    });
+  }
+
+  async reorderWritingDocuments(worldId: string, orderedIds: string[]): Promise<WritingDocument[]> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const now = new Date().toISOString();
+      orderedIds.forEach((docId, index) => {
+        if (UUID_RE.test(docId)) {
+          db.prepare(
+            `UPDATE writing_documents SET sort_order = ?, updated_at = ? WHERE id = ?`
+          ).run(index, now, docId);
+        }
+      });
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+
+      const rows = db
+        .prepare(
+          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+           FROM writing_documents
+           ORDER BY sort_order ASC, created_at ASC`
+        )
+        .all() as unknown as WritingDocumentRow[];
+      return rows.map(mapWritingDocumentRow);
+    });
+  }
+
+  async deleteWritingDocument(worldId: string, docId: string): Promise<WritingDocument | null> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) return null;
+    const safeId = assertValidUuid(docId, "documento de escrita");
+
+    return withWorldDb(filePath, (db) => {
+      const current = db
+        .prepare(
+          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+           FROM writing_documents WHERE id = ?`
+        )
+        .get(safeId) as unknown as WritingDocumentRow | undefined;
+      if (!current) return null;
+
+      const snapshot = mapWritingDocumentRow(current);
+      db.prepare(`DELETE FROM writing_documents WHERE id = ?`).run(safeId);
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(new Date().toISOString());
+      return snapshot;
+    });
+  }
+
+  async restoreWritingDocument(
+    worldId: string,
+    snapshot: WritingDocument
+  ): Promise<WritingDocument> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+    const safeId = assertValidUuid(snapshot.id, "documento de escrita");
+    const now = new Date().toISOString();
+
+    return withWorldDb(filePath, (db) => {
+      db.prepare(
+        `INSERT OR REPLACE INTO writing_documents (
+           id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        safeId,
+        snapshot.parentId,
+        normalizeWritingDocKind(snapshot.kind),
+        snapshot.title,
+        snapshot.summary ?? "",
+        snapshot.sortOrder ?? 0,
+        JSON.stringify(snapshot.contentJson),
+        snapshot.plainText ?? "",
+        snapshot.wordCount ?? 0,
+        snapshot.dailyWordGoal ?? 500,
+        snapshot.createdAt || now,
+        now
+      );
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      const row = db
+        .prepare(
+          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+           FROM writing_documents WHERE id = ?`
+        )
+        .get(safeId) as unknown as WritingDocumentRow;
+      return mapWritingDocumentRow(row);
+    });
+  }
+
+  async listWritingVersions(
+    worldId: string,
+    docId: string
+  ): Promise<WritingVersionSnapshot[]> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+    const safeId = assertValidUuid(docId, "documento de escrita");
+
+    return withWorldDb(filePath, (db) => {
+      const rows = db
+        .prepare(
+          `SELECT id, document_id, label, title, content_json, plain_text, word_count, created_at
+           FROM writing_versions
+           WHERE document_id = ?
+           ORDER BY created_at DESC`
+        )
+        .all(safeId) as unknown as WritingVersionRow[];
+      return rows.map(mapWritingVersionRow);
+    });
+  }
+
+  async createWritingVersion(
+    worldId: string,
+    docId: string,
+    label?: string
+  ): Promise<WritingVersionSnapshot> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+    const safeId = assertValidUuid(docId, "documento de escrita");
+
+    return withWorldDb(filePath, (db) => {
+      const docRow = db
+        .prepare(
+          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+           FROM writing_documents WHERE id = ?`
+        )
+        .get(safeId) as unknown as WritingDocumentRow | undefined;
+      if (!docRow) {
+        throw new Error("Documento não encontrado.");
+      }
+
+      const id = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const cleanLabel = (label ?? "").trim() || `Rascunho salvo`;
+
+      db.prepare(
+        `INSERT INTO writing_versions (
+           id, document_id, label, title, content_json, plain_text, word_count, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        id,
+        safeId,
+        cleanLabel,
+        docRow.title,
+        docRow.content_json,
+        docRow.plain_text,
+        docRow.word_count,
+        now
+      );
+
+      const inserted = db
+        .prepare(
+          `SELECT id, document_id, label, title, content_json, plain_text, word_count, created_at
+           FROM writing_versions WHERE id = ?`
+        )
+        .get(id) as unknown as WritingVersionRow;
+      return mapWritingVersionRow(inserted);
+    });
+  }
+
+  async restoreWritingVersion(
+    worldId: string,
+    docId: string,
+    versionId: string
+  ): Promise<WritingDocument | null> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) return null;
+    const safeDocId = assertValidUuid(docId, "documento de escrita");
+    const safeVerId = assertValidUuid(versionId, "versão do texto");
+
+    return withWorldDb(filePath, (db) => {
+      const versionRow = db
+        .prepare(
+          `SELECT id, document_id, label, title, content_json, plain_text, word_count, created_at
+           FROM writing_versions WHERE id = ? AND document_id = ?`
+        )
+        .get(safeVerId, safeDocId) as unknown as WritingVersionRow | undefined;
+      if (!versionRow) return null;
+
+      const now = new Date().toISOString();
+      db.prepare(
+        `UPDATE writing_documents SET
+           title = ?,
+           content_json = ?,
+           plain_text = ?,
+           word_count = ?,
+           updated_at = ?
+         WHERE id = ?`
+      ).run(
+        versionRow.title,
+        versionRow.content_json,
+        versionRow.plain_text,
+        versionRow.word_count,
+        now,
+        safeDocId
+      );
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+
+      const docRow = db
+        .prepare(
+          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+           FROM writing_documents WHERE id = ?`
+        )
+        .get(safeDocId) as unknown as WritingDocumentRow;
+      return mapWritingDocumentRow(docRow);
+    });
+  }
+
+  async listEmotions(worldId: string): Promise<EmotionTag[]> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const seededFlag = db
+        .prepare(`SELECT flag_value FROM writing_meta_flags WHERE flag_key = 'emotions_seeded'`)
+        .get() as { flag_value: string } | undefined;
+
+      if (!seededFlag) {
+        const now = new Date().toISOString();
+        DEFAULT_EMOTION_PRESETS.forEach((preset, idx) => {
+          db.prepare(
+            `INSERT OR IGNORE INTO emotion_tags (id, name, color, is_default, sort_order, created_at, updated_at)
+             VALUES (?, ?, ?, 1, ?, ?, ?)`
+          ).run(preset.id, preset.name, preset.color, idx, now, now);
+        });
+        db.prepare(
+          `INSERT OR REPLACE INTO writing_meta_flags (flag_key, flag_value) VALUES ('emotions_seeded', '1')`
+        ).run();
+      }
+
+      const rows = db
+        .prepare(
+          `SELECT id, name, color, is_default, sort_order, created_at, updated_at
+           FROM emotion_tags
+           ORDER BY sort_order ASC, created_at ASC`
+        )
+        .all() as unknown as EmotionTagRow[];
+      return rows.map(mapEmotionTagRow);
+    });
+  }
+
+  async createEmotion(worldId: string, input: CreateEmotionInput): Promise<EmotionTag> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+    const cleanName = input.name.trim();
+    if (!cleanName) {
+      throw new Error("Dê um nome à emoção.");
+    }
+
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const color = /^#[0-9a-f]{6}$/i.test(input.color.trim()) ? input.color.trim() : "#22a2e0";
+
+    return withWorldDb(filePath, (db) => {
+      const maxRow = db
+        .prepare(`SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM emotion_tags`)
+        .get() as { max_order: number } | undefined;
+      const sortOrder = Number(maxRow?.max_order ?? 0) + 1;
+
+      db.prepare(
+        `INSERT INTO emotion_tags (id, name, color, is_default, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, 0, ?, ?, ?)`
+      ).run(id, cleanName, color, sortOrder, now, now);
+
+      const row = db
+        .prepare(
+          `SELECT id, name, color, is_default, sort_order, created_at, updated_at
+           FROM emotion_tags WHERE id = ?`
+        )
+        .get(id) as unknown as EmotionTagRow;
+      return mapEmotionTagRow(row);
+    });
+  }
+
+  async updateEmotion(
+    worldId: string,
+    emotionId: string,
+    input: UpdateEmotionInput
+  ): Promise<EmotionTag | null> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) return null;
+    const safeId = assertValidUuid(emotionId, "emoção");
+
+    return withWorldDb(filePath, (db) => {
+      const current = db
+        .prepare(
+          `SELECT id, name, color, is_default, sort_order, created_at, updated_at
+           FROM emotion_tags WHERE id = ?`
+        )
+        .get(safeId) as unknown as EmotionTagRow | undefined;
+      if (!current) return null;
+
+      const mapped = mapEmotionTagRow(current);
+      const nextName =
+        input.name !== undefined ? input.name.trim() || mapped.name : mapped.name;
+      const nextColor =
+        input.color !== undefined && /^#[0-9a-f]{6}$/i.test(input.color.trim())
+          ? input.color.trim()
+          : mapped.color;
+      const now = new Date().toISOString();
+
+      db.prepare(
+        `UPDATE emotion_tags SET name = ?, color = ?, updated_at = ? WHERE id = ?`
+      ).run(nextName, nextColor, now, safeId);
+
+      const updatedTag: EmotionTag = {
+        ...mapped,
+        name: nextName,
+        color: nextColor,
+        updatedAt: now,
+      };
+
+      // Sync emotion name & color across existing writing documents without altering text
+      const docRows = db
+        .prepare(`SELECT id, content_json FROM writing_documents`)
+        .all() as Array<{ id: string; content_json: string }>;
+      for (const docRow of docRows) {
+        const parsed = parseJsonSafe<WritingJsonContent>(
+          docRow.content_json,
+          createEmptyTipTapDoc()
+        );
+        const synced = syncEmotionInTipTapDoc(parsed, updatedTag);
+        db.prepare(`UPDATE writing_documents SET content_json = ?, updated_at = ? WHERE id = ?`).run(
+          JSON.stringify(synced),
+          now,
+          docRow.id
+        );
+      }
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      return updatedTag;
+    });
+  }
+
+  async deleteEmotion(worldId: string, emotionId: string): Promise<boolean> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) return false;
+    const safeId = assertValidUuid(emotionId, "emoção");
+
+    return withWorldDb(filePath, (db) => {
+      const info = db.prepare(`DELETE FROM emotion_tags WHERE id = ?`).run(safeId);
+      if (Number(info.changes) === 0) return false;
+
+      // Remove ONLY emotion highlight marks from writing documents, NEVER the text
+      const now = new Date().toISOString();
+      const docRows = db
+        .prepare(`SELECT id, content_json FROM writing_documents`)
+        .all() as Array<{ id: string; content_json: string }>;
+      for (const docRow of docRows) {
+        const parsed = parseJsonSafe<WritingJsonContent>(
+          docRow.content_json,
+          createEmptyTipTapDoc()
+        );
+        const stripped = stripEmotionFromTipTapDoc(parsed, safeId);
+        db.prepare(`UPDATE writing_documents SET content_json = ?, updated_at = ? WHERE id = ?`).run(
+          JSON.stringify(stripped),
+          now,
+          docRow.id
+        );
+      }
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      return true;
+    });
+  }
+
+  async exportWritingDocuments(
+    worldId: string,
+    options: {
+      format: DocumentExportFormat;
+      scope: DocumentExportScope;
+      documentId?: string;
+      includeEmotions: boolean;
+    }
+  ): Promise<{ fileName: string; mimeType: string; content: string | Buffer }> {
+    const world = await this.getWorld(worldId);
+    if (!world) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const allDocs = await this.listWritingDocuments(worldId);
+    let selectedDocs = allDocs;
+    if (options.scope === "document" && options.documentId) {
+      const direct = allDocs.find((d) => d.id === options.documentId);
+      if (!direct) {
+        throw new Error("Texto selecionado não encontrado.");
+      }
+      const children = allDocs.filter((d) => d.parentId === direct.id);
+      selectedDocs = [direct, ...children];
+    }
+
+    if (selectedDocs.length === 0) {
+      throw new Error("Ainda não há nenhum capítulo, ato ou texto escrito para exportar.");
+    }
+
+    return exportWritingDocumentsFile({
+      worldName: world.name,
+      worldKind: world.kind,
+      docs: selectedDocs,
+      format: options.format,
+      includeEmotions: options.includeEmotions,
+    });
+  }
 }
 
 function normalizeQuickCaptureCategory(raw: string | undefined): QuickCaptureCategory {
@@ -3505,6 +4157,60 @@ function mapQuickCaptureRow(row: QuickCaptureRow): QuickCaptureNote {
     pinned: Boolean(row.pinned),
     sessionId: row.session_id ?? null,
     linkedEntityId: row.linked_entity_id ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function normalizeWritingDocKind(raw: string | undefined): WritingDocKind {
+  switch (raw) {
+    case "ato":
+    case "cena":
+    case "cronica":
+    case "nota":
+      return raw;
+    default:
+      return "capitulo";
+  }
+}
+
+function mapWritingDocumentRow(row: WritingDocumentRow): WritingDocument {
+  return {
+    id: row.id,
+    parentId: row.parent_id ?? null,
+    kind: normalizeWritingDocKind(row.kind),
+    title: row.title,
+    summary: row.summary ?? "",
+    sortOrder: Number(row.sort_order ?? 0),
+    contentJson: parseJsonSafe<WritingJsonContent>(row.content_json, createEmptyTipTapDoc()),
+    plainText: row.plain_text ?? "",
+    wordCount: Number(row.word_count ?? 0),
+    dailyWordGoal: Number(row.daily_word_goal ?? 500),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapWritingVersionRow(row: WritingVersionRow): WritingVersionSnapshot {
+  return {
+    id: row.id,
+    documentId: row.document_id,
+    label: row.label ?? "",
+    title: row.title,
+    contentJson: parseJsonSafe<WritingJsonContent>(row.content_json, createEmptyTipTapDoc()),
+    plainText: row.plain_text ?? "",
+    wordCount: Number(row.word_count ?? 0),
+    createdAt: row.created_at,
+  };
+}
+
+function mapEmotionTagRow(row: EmotionTagRow): EmotionTag {
+  return {
+    id: row.id,
+    name: row.name,
+    color: row.color,
+    isDefault: Boolean(row.is_default),
+    sortOrder: Number(row.sort_order ?? 0),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

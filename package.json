@@ -10,10 +10,18 @@
     "start": "node --import tsx server/index.ts"
   },
   "dependencies": {
+    "@tiptap/extension-color": "^2.11.5",
+    "@tiptap/extension-text-style": "^2.11.5",
+    "@tiptap/extension-underline": "^2.11.5",
+    "@tiptap/pm": "^2.11.5",
+    "@tiptap/react": "^2.11.5",
+    "@tiptap/starter-kit": "^2.11.5",
+    "docx": "^9.16.2",
     "expr-eval": "^2.0.2",
     "express": "^5.1.0",
     "konva": "^10.14.0",
     "lucide-react": "^0.475.0",
+    "pdfkit": "^0.21.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-konva": "^19.3.2"
@@ -21,6 +29,7 @@
   "devDependencies": {
     "@types/express": "^5.0.0",
     "@types/node": "^22.13.0",
+    "@types/pdfkit": "^0.17.7",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^4.3.4",

@@ -319,7 +319,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - [x] Etapa 7
 - [x] Etapa 8
 - [x] Etapa 9
-- [ ] Etapa 10
+- [x] Etapa 10
 - [ ] Etapa 11
 - [ ] Etapa 12
 - [ ] Etapa 13
@@ -378,6 +378,14 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
   - Exportação completa de qualquer projeto em **Markdown (`.md`)**, **Texto comum (`.txt`)**, **JSON (`.json`)** ou cópia fiel do **SQLite (`.sqlite`)** via `shared/backup.ts`, incluindo entidades, relações, mapas, fichas, sessões, capturas e notas do Escudo do Mestre.
   - **Backup automático em pasta escolhida pelo usuário** (com detecção de pastas locais/nuvem como Google Drive, OneDrive e Dropbox, ou pasta padrão `_backups`), retenção configurável das últimas versões por mundo (`keepVersions`), execução periódica automática e restauração segura com cópia prévia em `_lixeira` e confirmação explícita.
   - A exportação para **PDF** e **Word (.docx)** formatados será entregue na Etapa 10 junto ao editor estilo máquina de escrever.
+
+- **Etapa 10 (Editor estilo máquina de escrever, Emoções, Exportação PDF/Word, Teatro e Livro):**
+  - Editor TipTap em `src/components/WritingTab.tsx` e `shared/writing.ts` com fonte monoespaçada, **rolagem centralizada** (*typewriter*), **modo foco**, tela cheia, som opcional de teclas (desligado por padrão), contagem de palavras, meta diária, salvamento automático constante e menções `[[Nome]]` clicáveis.
+  - Formatação limpa (`Ctrl+B` negrito, `Ctrl+I` itálico, `Ctrl+U` sublinhado, `Ctrl+Shift+>/<` tamanho, `Alt+C` cor da fonte) acompanhada pelo **Painel didático de atalhos** no canto da tela que acende em azul o que está ligado no cursor e lembra a escolha de recolher/esconder.
+  - **Histórico de versões** (`writing_versions`) para salvar rascunhos e restaurar versões anteriores a qualquer momento.
+  - **Marcação de emoções** independente das demais formatações, com as 7 emoções iniciais (Alegria, Tristeza, Raiva, Medo, Surpresa, Nojo e Amor), criação/edição/exclusão sem apagar texto, barra junto à seleção, atalhos numéricos, legenda, filtro de trechos por emoção e resumo emocional por cena.
+  - **Teatro e Livro completos:** roteiro teatral (Personagem, Fala, Rubrica), aba **Estrutura** (Atos e Cenas) e **Cenários** (planta do palco/locais); aba **Capítulos** reordenável por arrasto ou setas no Livro.
+  - Exportação formatada para **PDF** (`pdfkit`) e **Word (`.docx`)** (`docx`) em `server/documentExport.ts`, com escolha de escopo (texto atual ou completo), inclusão opcional das marcações de emoção, numeração de páginas, formatação de roteiro e quebra de página por capítulo.
 
 ## 14. Fase 2: Atlas Web e mesas online
 

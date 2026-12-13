@@ -6,6 +6,17 @@ import type {
   UpdateBackupConfigInput,
 } from "../../shared/backup";
 import type {
+  CreateEmotionInput,
+  CreateWritingDocumentInput,
+  DocumentExportFormat,
+  DocumentExportScope,
+  EmotionTag,
+  UpdateEmotionInput,
+  UpdateWritingDocumentInput,
+  WritingDocument,
+  WritingVersionSnapshot,
+} from "../../shared/writing";
+import type {
   CreateQuickCreatureTemplateInput,
   GmScreenState,
   PromoteQuickCreatureInput,
@@ -519,4 +530,142 @@ export function restoreBackupSnapshot(fileName: string): Promise<WorldSummary> {
 
 export function getWorldExportUrl(worldId: string, format: ExportFormat): string {
   return `/api/worlds/${encodeURIComponent(worldId)}/export?format=${encodeURIComponent(format)}`;
+}
+
+export function listWritingDocuments(worldId: string): Promise<{ documents: WritingDocument[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/writing`);
+}
+
+export function createWritingDocument(
+  worldId: string,
+  input: CreateWritingDocumentInput
+): Promise<WritingDocument> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/writing`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateWritingDocument(
+  worldId: string,
+  docId: string,
+  input: UpdateWritingDocumentInput
+): Promise<WritingDocument> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/writing/${encodeURIComponent(docId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function reorderWritingDocuments(
+  worldId: string,
+  orderedIds: string[]
+): Promise<{ documents: WritingDocument[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/writing/reorder`, {
+    method: "POST",
+    body: JSON.stringify({ orderedIds }),
+  });
+}
+
+export function deleteWritingDocument(
+  worldId: string,
+  docId: string
+): Promise<{ deleted: boolean; snapshot: WritingDocument }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/writing/${encodeURIComponent(docId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function restoreWritingDocument(
+  worldId: string,
+  snapshot: WritingDocument
+): Promise<WritingDocument> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/writing/restore`, {
+    method: "POST",
+    body: JSON.stringify(snapshot),
+  });
+}
+
+export function listWritingVersions(
+  worldId: string,
+  docId: string
+): Promise<{ versions: WritingVersionSnapshot[] }> {
+  return request(
+    `/api/worlds/${encodeURIComponent(worldId)}/writing/${encodeURIComponent(docId)}/versions`
+  );
+}
+
+export function createWritingVersion(
+  worldId: string,
+  docId: string,
+  label?: string
+): Promise<WritingVersionSnapshot> {
+  return request(
+    `/api/worlds/${encodeURIComponent(worldId)}/writing/${encodeURIComponent(docId)}/versions`,
+    {
+      method: "POST",
+      body: JSON.stringify({ label }),
+    }
+  );
+}
+
+export function restoreWritingVersion(
+  worldId: string,
+  docId: string,
+  versionId: string
+): Promise<WritingDocument> {
+  return request(
+    `/api/worlds/${encodeURIComponent(worldId)}/writing/${encodeURIComponent(docId)}/versions/${encodeURIComponent(versionId)}/restore`,
+    {
+      method: "POST",
+    }
+  );
+}
+
+export function listEmotions(worldId: string): Promise<{ emotions: EmotionTag[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/emotions`);
+}
+
+export function createEmotion(worldId: string, input: CreateEmotionInput): Promise<EmotionTag> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/emotions`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateEmotion(
+  worldId: string,
+  emotionId: string,
+  input: UpdateEmotionInput
+): Promise<EmotionTag> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/emotions/${encodeURIComponent(emotionId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteEmotion(worldId: string, emotionId: string): Promise<{ deleted: boolean }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/emotions/${encodeURIComponent(emotionId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function getWritingExportUrl(
+  worldId: string,
+  options: {
+    format: DocumentExportFormat;
+    scope: DocumentExportScope;
+    documentId?: string;
+    includeEmotions: boolean;
+  }
+): string {
+  const params = new URLSearchParams({
+    format: options.format,
+    scope: options.scope,
+    includeEmotions: String(options.includeEmotions),
+  });
+  if (options.documentId) {
+    params.set("documentId", options.documentId);
+  }
+  return `/api/worlds/${encodeURIComponent(worldId)}/writing/export?${params.toString()}`;
 }

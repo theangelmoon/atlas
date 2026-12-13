@@ -26,6 +26,17 @@ import type {
   UpdateSessionInput,
 } from "./sessions.js";
 import type {
+  CreateEmotionInput,
+  CreateWritingDocumentInput,
+  DocumentExportFormat,
+  DocumentExportScope,
+  EmotionTag,
+  UpdateEmotionInput,
+  UpdateWritingDocumentInput,
+  WritingDocument,
+  WritingVersionSnapshot,
+} from "./writing.js";
+import type {
   CharacterSheet,
   DeletedSheetSnapshot,
   SheetPortraitCrop,
@@ -181,5 +192,51 @@ export interface WorldRepository {
   exportWorldFile(
     worldId: string,
     format: ExportFormat
+  ): Promise<{ fileName: string; mimeType: string; content: string | Buffer }>;
+
+  // Escrita (Máquina de escrever, Teatro, Livro, Emoções e Exportação PDF/Word)
+  listWritingDocuments(worldId: string): Promise<WritingDocument[]>;
+  createWritingDocument(
+    worldId: string,
+    input: CreateWritingDocumentInput
+  ): Promise<WritingDocument>;
+  updateWritingDocument(
+    worldId: string,
+    docId: string,
+    input: UpdateWritingDocumentInput
+  ): Promise<WritingDocument | null>;
+  reorderWritingDocuments(worldId: string, orderedIds: string[]): Promise<WritingDocument[]>;
+  deleteWritingDocument(worldId: string, docId: string): Promise<WritingDocument | null>;
+  restoreWritingDocument(worldId: string, snapshot: WritingDocument): Promise<WritingDocument>;
+
+  listWritingVersions(worldId: string, docId: string): Promise<WritingVersionSnapshot[]>;
+  createWritingVersion(
+    worldId: string,
+    docId: string,
+    label?: string
+  ): Promise<WritingVersionSnapshot>;
+  restoreWritingVersion(
+    worldId: string,
+    docId: string,
+    versionId: string
+  ): Promise<WritingDocument | null>;
+
+  listEmotions(worldId: string): Promise<EmotionTag[]>;
+  createEmotion(worldId: string, input: CreateEmotionInput): Promise<EmotionTag>;
+  updateEmotion(
+    worldId: string,
+    emotionId: string,
+    input: UpdateEmotionInput
+  ): Promise<EmotionTag | null>;
+  deleteEmotion(worldId: string, emotionId: string): Promise<boolean>;
+
+  exportWritingDocuments(
+    worldId: string,
+    options: {
+      format: DocumentExportFormat;
+      scope: DocumentExportScope;
+      documentId?: string;
+      includeEmotions: boolean;
+    }
   ): Promise<{ fileName: string; mimeType: string; content: string | Buffer }>;
 }

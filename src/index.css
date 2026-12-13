@@ -4731,6 +4731,630 @@ code {
   background: var(--bg-elevated);
 }
 
+/* =====================================================
+   Etapa 10 — Máquina de Escrever, Emoções, Teatro & Livro
+   ===================================================== */
+
+.writing-root {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.writing-root.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: var(--bg-canvas);
+  padding: 18px;
+  overflow-y: auto;
+}
+
+.writing-shell {
+  display: grid;
+  grid-template-columns: minmax(240px, 290px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.writing-shell.is-zen-layout {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 920px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+@media (max-width: 920px) {
+  .writing-shell {
+    grid-template-columns: 1fr;
+  }
+}
+
+.writing-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.writing-docs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 390px;
+  overflow-y: auto;
+}
+
+.writing-doc-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.writing-doc-nav-item.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.writing-doc-nav-item.is-child {
+  margin-left: 14px;
+}
+
+.writing-doc-nav-btn {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.writing-doc-nav-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.writing-doc-nav-top strong {
+  font-size: 0.86rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.writing-doc-nav-btn small {
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+}
+
+.writing-doc-nav-arrows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.writing-doc-nav-arrows .icon-button {
+  width: 22px;
+  height: 18px;
+}
+
+.writing-goal-box {
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.writing-goal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+}
+
+.writing-goal-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+}
+
+.writing-main-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.typewriter-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.typewriter-toolbar-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tw-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tw-tool-btn:hover {
+  border-color: var(--border-strong);
+}
+
+.tw-tool-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.tw-color-wrap {
+  position: relative;
+}
+
+.tw-color-popover {
+  position: absolute;
+  top: 110%;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+}
+
+.tw-color-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 2px solid var(--border-strong);
+  cursor: pointer;
+}
+
+.emotions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.emotions-bar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.emotions-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.emotion-tag-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.emotion-tag-btn.is-active {
+  border-color: var(--em-color, var(--accent));
+  box-shadow: 0 0 0 1px var(--em-color, var(--accent));
+}
+
+.emotion-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.typewriter-doc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.typewriter-title-input {
+  flex: 1;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  color: var(--text-primary);
+  font-family: "Courier Prime", "Courier New", monospace;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.typewriter-title-input:focus,
+.typewriter-title-input:hover {
+  outline: none;
+  background: var(--bg-input);
+  border-color: var(--border-subtle);
+}
+
+.typewriter-header-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.typewriter-paper-scroll {
+  max-height: 62vh;
+  min-height: 400px;
+  overflow-y: auto;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  padding: 28px 20px;
+}
+
+.typewriter-paper-scroll.is-typewriter-scroll {
+  padding-top: 28vh;
+  padding-bottom: 34vh;
+}
+
+.typewriter-paper-page {
+  max-width: 72ch;
+  margin: 0 auto;
+}
+
+.typewriter-prosemirror {
+  outline: none;
+  font-family: "Courier Prime", "Courier New", Consolas, monospace;
+  font-size: var(--tw-font-size, 18px);
+  line-height: 1.7;
+  color: var(--text-primary);
+  min-height: 240px;
+}
+
+.typewriter-prosemirror p {
+  margin: 0 0 0.85em;
+  transition: opacity 0.18s ease;
+}
+
+.typewriter-paper-scroll.is-focus-mode .typewriter-prosemirror > * {
+  opacity: 0.28;
+}
+
+.typewriter-paper-scroll.is-focus-mode .typewriter-prosemirror > .is-focus-active {
+  opacity: 1;
+}
+
+/* Formatação de roteiro de Teatro dentro do editor */
+.typewriter-prosemirror p.script-role-personagem {
+  text-align: center;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  margin-top: 1.1em;
+  margin-bottom: 0.25em;
+  color: var(--accent);
+}
+
+.typewriter-prosemirror p.script-role-fala {
+  padding-left: 2.2em;
+  padding-right: 1.4em;
+}
+
+.typewriter-prosemirror p.script-role-rubrica {
+  padding-left: 3.4em;
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+.tw-bubble-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+}
+
+.tw-bubble-menu button {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 3px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.tw-bubble-menu button.is-active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.tw-bubble-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border-strong);
+  margin: 0 2px;
+}
+
+.tw-bubble-em-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.emotion-analytics-box {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.emotion-summary-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.82rem;
+}
+
+.emotion-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.76rem;
+}
+
+.emotion-pill-badge.is-clickable {
+  cursor: pointer;
+}
+
+.emotion-pill-badge.is-selected {
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+
+.emotion-excerpts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.emotion-excerpt-item {
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--bg-surface);
+  border-radius: 4px;
+}
+
+.emotion-excerpt-item small {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.emotion-excerpt-item p {
+  margin: 2px 0 0;
+  font-size: 0.84rem;
+}
+
+/* Painel didático de atalhos no canto da tela */
+.tw-shortcuts-panel {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  z-index: 43;
+  width: 220px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  font-size: 0.76rem;
+}
+
+.tw-shortcuts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tw-shortcuts-body {
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tw-shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  color: var(--text-secondary);
+}
+
+.tw-shortcut-row.is-on {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.tw-shortcut-row kbd {
+  margin-left: auto;
+  font-family: monospace;
+  font-size: 0.7rem;
+  opacity: 0.9;
+}
+
+.tw-shortcuts-divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 3px 0;
+}
+
+.tw-shortcuts-restore-pill {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  z-index: 43;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-lg);
+}
+
+.emotion-create-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.emotion-color-input {
+  width: 42px;
+  height: 36px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  cursor: pointer;
+}
+
+.emotions-manage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.emotions-manage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.writing-structure-root {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.structure-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.structure-doc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.structure-doc-card.is-scene-child {
+  margin-left: 24px;
+}
+
+.structure-doc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.structure-doc-title-area {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.structure-doc-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+
 
 
 

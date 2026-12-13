@@ -23,6 +23,7 @@ import { RadarTab } from "./RadarTab";
 import { SessionsTab } from "./SessionsTab";
 import { SheetsTab } from "./SheetsTab";
 import { ThemeSlider } from "./ThemeSlider";
+import { WritingTab } from "./WritingTab";
 import type { ThemeStep } from "../theme";
 
 interface WorldWorkspaceProps {
@@ -69,6 +70,7 @@ export function WorldWorkspace({
   const [activeTab, setActiveTab] = useState<ActiveTab>("visao_geral");
   const [entityCount, setEntityCount] = useState<number>(world.entityCount);
   const [captureRefreshToken, setCaptureRefreshToken] = useState(0);
+  const [selectedWritingDocId, setSelectedWritingDocId] = useState<string | null>(null);
   const [backupModalMode, setBackupModalMode] = useState<"export" | "backup" | null>(null);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -387,11 +389,11 @@ export function WorldWorkspace({
                 </div>
 
                 <div className="stage-callout">
-                  <strong className="accent-link-text">Etapa 9 concluída:</strong> agora você pode
-                  configurar <strong>Backup automático em pasta</strong> (com histórico de versões
-                  e restauração segura) e <strong>Exportar</strong> seu projeto em Markdown, Texto
-                  comum, JSON ou SQLite. Na <strong>Etapa 10</strong>, chega o{" "}
-                  <strong>Editor estilo máquina de escrever</strong> com exportação PDF e Word!
+                  <strong className="accent-link-text">Etapa 10 concluída:</strong> a aba{" "}
+                  <strong>Escrita</strong> estilo máquina de escrever (com formatação, painel de
+                  atalhos, modo foco, histórico de versões, emoções e exportação PDF/Word) e as abas
+                  de <strong>Teatro</strong> e <strong>Livro</strong> já estão prontas. Na{" "}
+                  <strong>Etapa 11</strong>, chega a <strong>IA de texto integrada ao mundo</strong>!
                 </div>
               </section>
             </div>
@@ -436,7 +438,7 @@ export function WorldWorkspace({
 
             <EntitiesDirectory worldId={world.id} onEntitiesCountChange={setEntityCount} />
           </>
-        ) : activeTab === "mapa" || activeTab === "locais_mapa" ? (
+        ) : activeTab === "mapa" || activeTab === "locais_mapa" || activeTab === "cenarios" ? (
           <MapTab worldId={world.id} onEntitiesCountChange={setEntityCount} />
         ) : activeTab === "casas" ? (
           <EntityCollectionTab
@@ -466,6 +468,25 @@ export function WorldWorkspace({
             worldId={world.id}
             worldKind={world.kind}
             captureRefreshToken={captureRefreshToken}
+            onEntitiesCountChange={setEntityCount}
+          />
+        ) : activeTab === "escrita" ? (
+          <WritingTab
+            worldId={world.id}
+            worldKind={world.kind}
+            mode="editor"
+            initialDocId={selectedWritingDocId}
+            onEntitiesCountChange={setEntityCount}
+          />
+        ) : activeTab === "estrutura" || activeTab === "capitulos" ? (
+          <WritingTab
+            worldId={world.id}
+            worldKind={world.kind}
+            mode="structure"
+            onOpenDocInEditor={(docId) => {
+              setSelectedWritingDocId(docId);
+              setActiveTab("escrita");
+            }}
             onEntitiesCountChange={setEntityCount}
           />
         ) : activeTab === "dados" ? (

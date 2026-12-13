@@ -739,6 +739,204 @@ export async function createAtlasServer(repositoryOrDir?: WorldRepository | stri
     }
   });
 
+  // Escrita, histórico de versões, emoções e exportação PDF/Word
+  app.get("/api/worlds/:id/writing", async (req, res) => {
+    try {
+      const documents = await repo.listWritingDocuments(req.params.id);
+      res.json({ documents });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao listar textos.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/writing", async (req, res) => {
+    try {
+      const created = await repo.createWritingDocument(req.params.id, req.body ?? {});
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao criar texto.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/writing/reorder", async (req, res) => {
+    try {
+      const orderedIds = Array.isArray(req.body?.orderedIds) ? req.body.orderedIds : [];
+      const documents = await repo.reorderWritingDocuments(req.params.id, orderedIds);
+      res.json({ documents });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao reordenar textos.",
+      });
+    }
+  });
+
+  app.get("/api/worlds/:id/writing/export", async (req, res) => {
+    try {
+      const rawFmt = String(req.query.format ?? "pdf");
+      const format =
+        rawFmt === "docx" || rawFmt === "markdown" ? rawFmt : "pdf";
+      const scope = req.query.scope === "document" ? "document" : "all";
+      const documentId =
+        typeof req.query.documentId === "string" && req.query.documentId
+          ? req.query.documentId
+          : undefined;
+      const includeEmotions = req.query.includeEmotions !== "false";
+
+      const file = await repo.exportWritingDocuments(req.params.id, {
+        format,
+        scope,
+        documentId,
+        includeEmotions,
+      });
+      res.setHeader("Content-Type", file.mimeType);
+      res.setHeader("Content-Disposition", `attachment; filename="${file.fileName}"`);
+      res.send(file.content);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao exportar documento.",
+      });
+    }
+  });
+
+  app.patch("/api/worlds/:id/writing/:docId", async (req, res) => {
+    try {
+      const updated = await repo.updateWritingDocument(req.params.id, req.params.docId, req.body ?? {});
+      if (!updated) {
+        res.status(404).json({ error: "Texto não encontrado." });
+        return;
+      }
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao salvar texto.",
+      });
+    }
+  });
+
+  app.delete("/api/worlds/:id/writing/:docId", async (req, res) => {
+    try {
+      const snapshot = await repo.deleteWritingDocument(req.params.id, req.params.docId);
+      if (!snapshot) {
+        res.status(404).json({ error: "Texto não encontrado." });
+        return;
+      }
+      res.json({ deleted: true, snapshot });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao apagar texto.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/writing/restore", async (req, res) => {
+    try {
+      const restored = await repo.restoreWritingDocument(req.params.id, req.body);
+      res.status(201).json(restored);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao restaurar texto.",
+      });
+    }
+  });
+
+  app.get("/api/worlds/:id/writing/:docId/versions", async (req, res) => {
+    try {
+      const versions = await repo.listWritingVersions(req.params.id, req.params.docId);
+      res.json({ versions });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao listar histórico de versões.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/writing/:docId/versions", async (req, res) => {
+    try {
+      const label = typeof req.body?.label === "string" ? req.body.label : undefined;
+      const created = await repo.createWritingVersion(req.params.id, req.params.docId, label);
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao salvar versão.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/writing/:docId/versions/:versionId/restore", async (req, res) => {
+    try {
+      const restored = await repo.restoreWritingVersion(
+        req.params.id,
+        req.params.docId,
+        req.params.versionId
+      );
+      if (!restored) {
+        res.status(404).json({ error: "Versão não encontrada." });
+        return;
+      }
+      res.json(restored);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao restaurar versão.",
+      });
+    }
+  });
+
+  app.get("/api/worlds/:id/emotions", async (req, res) => {
+    try {
+      const emotions = await repo.listEmotions(req.params.id);
+      res.json({ emotions });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao carregar emoções.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/emotions", async (req, res) => {
+    try {
+      const created = await repo.createEmotion(req.params.id, req.body ?? {});
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao criar emoção.",
+      });
+    }
+  });
+
+  app.patch("/api/worlds/:id/emotions/:emotionId", async (req, res) => {
+    try {
+      const updated = await repo.updateEmotion(req.params.id, req.params.emotionId, req.body ?? {});
+      if (!updated) {
+        res.status(404).json({ error: "Emoção não encontrada." });
+        return;
+      }
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao atualizar emoção.",
+      });
+    }
+  });
+
+  app.delete("/api/worlds/:id/emotions/:emotionId", async (req, res) => {
+    try {
+      const ok = await repo.deleteEmotion(req.params.id, req.params.emotionId);
+      if (!ok) {
+        res.status(404).json({ error: "Emoção não encontrada." });
+        return;
+      }
+      res.json({ deleted: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao apagar emoção.",
+      });
+    }
+  });
+
   if (isProduction) {
     const distDir = path.resolve(process.cwd(), "dist");
     app.use(express.static(distDir));
