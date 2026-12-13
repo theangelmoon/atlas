@@ -415,8 +415,9 @@ Para que a Fase 2 não exija refazer o app, a Fase 1 deve seguir estas regras:
 - O código deve ficar organizado de modo que parte dele (interface, fichas, dados) possa ser compartilhada entre o app desktop e a versão web.
 
 ### 14.2 Contas e integração entre Atlas Web e Atlas Desktop
-- O usuário pode **criar uma conta no Atlas Web** (e-mail e senha; login com Google como opção) e **entrar com a mesma conta no app de desktop**.
-- **Sincronização** entre os dois: o usuário escolhe quais mundos e fichas sincronizar. O app continua funcionando **offline** e sincroniza quando houver internet. O app local **nunca deixa de funcionar** por falta de conta.
+- O usuário pode **criar uma conta por e-mail e senha** (login com Google como opção futura) e **entrar com a mesma conta no app de desktop e no Atlas Web**.
+- **Conta opcional no desktop (decisão registrada):** o app local continua funcionando 100% offline sem conta. A conta serve para **sincronizar quaisquer projetos escolhidos** (campanhas, peças, livros e fichas) caso o usuário baixe o Atlas em outro computador e queira acessar e editar seus projetos de lá.
+- **Sincronização** entre desktop e nuvem: o usuário escolhe quais mundos e fichas sincronizar. Quando houver internet, sincroniza automaticamente ou sob demanda. O app local **nunca deixa de funcionar** por falta de conta.
 - Em caso de conflito (a mesma ficha alterada em dois lugares), manter **as duas versões** e avisar o usuário, em vez de apagar uma silenciosamente. Manter **histórico de versões** que permita recuperar.
 - Na versão web, o primeiro escopo é: **conta, biblioteca de personagens e fichas sincronizadas, e as mesas online**. Edição completa de mundos pelo navegador pode vir depois.
 - Dados privados por padrão: **nada do mundo de um usuário é público ou visível a outros** sem ele compartilhar.
@@ -463,8 +464,8 @@ Para que a Fase 2 não exija refazer o app, a Fase 1 deve seguir estas regras:
 - Nenhuma chave secreta pode ficar no código da página.
 
 ### 14.5 Abordagem técnica (sugestão)
-- Esta fase exige **um servidor, um banco de dados online, autenticação e comunicação em tempo real**. Em vez de construir tudo do zero, **preferir um serviço pronto** que ofereça banco de dados, login, armazenamento de imagens e tempo real (por exemplo, Supabase ou Firebase). A IA de código deve apresentar **duas opções com recomendação** antes de escolher.
-- Conferir **limites e custos dos planos gratuitos** antes de decidir, e avisar o usuário se uma escolha puder gerar custos.
+- Esta fase exige **um servidor, um banco de dados online, autenticação e comunicação em tempo real**. Em vez de construir tudo do zero, **preferir um serviço pronto** que ofereça banco de dados, login, armazenamento de imagens e tempo real (**Supabase** selecionado como caminho recomendado frente ao Firebase por já unir login por e-mail, PostgreSQL alinhado aos UUIDs do Atlas, armazenamento de arquivos e tempo real em plano gratuito sem cartão inicial).
+- Conferir **limites e custos dos planos gratuitos** antes de ativar em produção (no Supabase gratuito: até 50.000 usuários/mês, 500 MB de banco e 1 GB de arquivos; projetos sem acesso por 7 dias pausam no painel gratuito, e envio intenso de e-mails pode pedir serviço SMTP próprio como Resend).
 - Mapa e tokens: reaproveitar a mesma biblioteca de canvas usada no mapa do Atlas (Konva ou similar).
 - A **inspiração é a experiência de uso do Owlbear Rodeo**. Não copiar código, nome, textos ou identidade visual de nenhum produto existente.
 
