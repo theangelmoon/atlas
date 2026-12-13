@@ -322,7 +322,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - [x] Etapa 10
 - [x] Etapa 11
 - [x] Etapa 12
-- [ ] Etapa 13
+- [x] Etapa 13
 
 ### Decisões tomadas
 
@@ -396,6 +396,10 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
   - `ItemsTab.tsx` implementa a aba **Itens** com cartas visuais para entidades compartilhadas do tipo `item` (`aparencia`, `origem`, imagem circular via `CircularCrest`, filtro por busca, vínculo com personagens/casas/locais, criação rápida e gaveta lateral `EntityDetailDrawer` com confirmação + desfazer).
   - `TimelineTab.tsx` implementa a aba **Linha do tempo** com faixa cronológica visual para entidades compartilhadas do tipo `evento` (`quando`, `consequencia`, `era`, ordem numérica `ordem`), filtros por era e busca, reordenação para cima/baixo salva no banco, abertura em detalhes, criação rápida e confirmação + desfazer.
   - Todas as abas definidas para **RPG**, **Peça de teatro** e **Livro** (`WORLD_TABS`) passam a funcionar diretamente sobre as tabelas SQLite e camada compartilhada.
+- **Etapa 13 (IA de imagem, importação de Google Docs e empacotamento desktop — fim da Fase 1):**
+  - **IA de imagem (`shared/ai.ts`, `server/aiProvider.ts`, `AiImageModal.tsx`):** camada trocável (`generateImage`) com suporte a OpenAI, Google Gemini (Imagen/Flash Image) e provedores compatíveis; campo `visualStyle` salvo no projeto (`world_meta.visual_style`) e injetado automaticamente nos pedidos junto ao contexto da entidade, disponível nos detalhes da entidade e na aba Mapa (com prévia antes de aplicar).
+  - **Importação de Google Docs (`shared/googleDocsImport.ts`, `server/googleDocsImporter.ts`, `GoogleDocsImportModal.tsx`):** aceita texto colado, arquivo baixado (`.docx`, `.txt`, `.md`) com leitura nativa de Word via `node:zlib` ou link compartilhado do Google Docs; separa atos, cenas e capítulos (com formatação teatral automática), detecta personagens, cenários e relações sugeridas reaproveitando entidades existentes, exige confirmação em lista revisável e salva lote `import_batches` com **Desfazer** em 1 clique.
+  - **Empacotamento desktop (`electron/main.ts`, `tsconfig.electron.json`, `electron-builder`):** aplicativo Windows próprio usando Electron (`Atlas.exe` com ícone de rosa dos ventos `atlas-icon.ico`), rodando o servidor Express e `node:sqlite` localmente sem exigir navegador manual, guardando projetos em `Documentos/Atlas/mundos` no app empacotado (ou `./mundos` em desenvolvimento / modo portátil) e com scripts `npm run desktop`, `npm run desktop:pack` e `npm run desktop:installer`.
 
 ## 14. Fase 2: Atlas Web e mesas online
 

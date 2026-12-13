@@ -411,12 +411,12 @@ export function WorldWorkspace({
                 </div>
 
                 <div className="stage-callout">
-                  <strong className="accent-link-text">Etapa 12 concluída:</strong> as abas{" "}
-                  <strong>Itens</strong> (cartas visuais com aparência, origem e vínculos) e{" "}
-                  <strong>Linha do tempo</strong> (cronologia interativa com eras e ordenação)
-                  completaram todas as abas dos três tipos de projeto! Na <strong>Etapa 13</strong>,
-                  chegam <strong>IA de imagem</strong>, importação do <strong>Google Docs</strong> e{" "}
-                  <strong>empacotamento desktop</strong>.
+                  <strong className="accent-link-text">Fase 1 concluída (Etapas 1 a 13):</strong>{" "}
+                  todas as ferramentas do Atlas estão ativas — incluindo{" "}
+                  <strong>IA de imagem</strong> com estilo visual do projeto,{" "}
+                  <strong>importação do Google Docs</strong> e{" "}
+                  <strong>aplicativo de desktop</strong> próprio. Pronto para criar mundos,
+                  campanhas, peças e livros!
                 </div>
               </section>
             </div>

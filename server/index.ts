@@ -7,7 +7,15 @@ import { SqliteWorldRepository } from "./worldStore.js";
 const PORT = Number(process.env.PORT || 5173);
 const isProduction = process.env.NODE_ENV === "production";
 
-export async function createAtlasServer(repositoryOrDir?: WorldRepository | string) {
+export interface AtlasServerOptions {
+  isProduction?: boolean;
+  distDir?: string;
+}
+
+export async function createAtlasServer(
+  repositoryOrDir?: WorldRepository | string,
+  options?: AtlasServerOptions
+) {
   const app = express();
   const repo: WorldRepository =
     typeof repositoryOrDir === "string" || repositoryOrDir === undefined
@@ -1016,8 +1024,9 @@ export async function createAtlasServer(repositoryOrDir?: WorldRepository | stri
     }
   });
 
-  if (isProduction) {
-    const distDir = path.resolve(process.cwd(), "dist");
+  const useProd = options?.isProduction ?? isProduction;
+  if (useProd) {
+    const distDir = options?.distDir ?? path.resolve(process.cwd(), "dist");
     app.use(express.static(distDir));
     app.get("/{*splat}", (_req, res) => {
       res.sendFile(path.join(distDir, "index.html"));
@@ -1034,9 +1043,14 @@ export async function createAtlasServer(repositoryOrDir?: WorldRepository | stri
   return app;
 }
 
-const isDirectRun =
-  process.argv[1] &&
-  fs.realpathSync(process.argv[1]) === fs.realpathSync(new URL(import.meta.url));
+let isDirectRun = false;
+try {
+  isDirectRun =
+    Boolean(process.argv[1]) &&
+    fs.realpathSync(process.argv[1]) === fs.realpathSync(new URL(import.meta.url));
+} catch {
+  isDirectRun = false;
+}
 
 if (isDirectRun) {
   const app = await createAtlasServer();
