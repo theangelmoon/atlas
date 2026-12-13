@@ -166,10 +166,19 @@ function buildDocxParagraphsForDocument(
     const role = (block.attrs?.scriptRole as ScriptBlockRole | undefined) ?? "normal";
     const runs = extractInlineRuns(block);
 
+    const blockAlign = block.attrs?.textAlign as string | undefined;
     const alignment =
-      worldKind === "teatro" && role === "personagem"
+      blockAlign === "center"
         ? AlignmentType.CENTER
-        : AlignmentType.LEFT;
+        : blockAlign === "right"
+          ? AlignmentType.RIGHT
+          : blockAlign === "justify"
+            ? AlignmentType.JUSTIFIED
+            : blockAlign === "left"
+              ? AlignmentType.LEFT
+              : worldKind === "teatro" && role === "personagem"
+                ? AlignmentType.CENTER
+                : AlignmentType.LEFT;
 
     const indentLeft =
       worldKind === "teatro"
@@ -385,7 +394,16 @@ async function generatePdfBuffer(
                 ? 20
                 : 0
             : 0;
-        const align = worldKind === "teatro" && role === "personagem" ? "center" : "left";
+        const blockAlign = block.attrs?.textAlign as string | undefined;
+        const align: "left" | "center" | "right" | "justify" =
+          blockAlign === "center" ||
+          blockAlign === "right" ||
+          blockAlign === "justify" ||
+          blockAlign === "left"
+            ? blockAlign
+            : worldKind === "teatro" && role === "personagem"
+              ? "center"
+              : "left";
 
         if (role === "personagem") {
           pdf.moveDown(0.35);

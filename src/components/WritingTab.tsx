@@ -6,6 +6,9 @@ import TextStyle from "@tiptap/extension-text-style";
 import Color from "@tiptap/extension-color";
 import {
   AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
   ArrowDown,
   ArrowUp,
   Bold,
@@ -84,7 +87,9 @@ import {
   EmotionMark,
   FontSizeExtension,
   ScriptBlockExtension,
+  TextAlignExtension,
   playTypewriterKeySound,
+  type TextAlignValue,
 } from "./typewriterExtensions";
 
 interface WritingTabProps {
@@ -106,7 +111,7 @@ const FONT_COLORS = [
   { label: "Violeta", hex: "#a855f7" },
   { label: "Cinza suave", hex: "#94a3b8" },
 ];
-const FONT_SIZES = [14, 16, 18, 20, 22, 24];
+const FONT_SIZES = [12, 14, 16, 18, 20, 22, 24, 28, 32];
 
 export function WritingTab({
   worldId,
@@ -134,7 +139,7 @@ export function WritingTab({
   const [keySounds, setKeySounds] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [showEmotionsTool, setShowEmotionsTool] = useState(isTeatro);
-  const [activeFontSizeIdx, setActiveFontSizeIdx] = useState(2); // 18px default
+  const [activeFontSizeIdx, setActiveFontSizeIdx] = useState(3); // 18px default
   const [showColorPicker, setShowColorPicker] = useState(false);
 
   // Corner shortcuts helper panel preference ("open" | "collapsed" | "hidden")
@@ -322,6 +327,7 @@ export function WritingTab({
       FontSizeExtension,
       EmotionMark,
       ScriptBlockExtension,
+      TextAlignExtension,
     ],
     content: activeDoc?.contentJson ?? { type: "doc", content: [{ type: "paragraph" }] },
     editorProps: {
@@ -428,6 +434,29 @@ export function WritingTab({
         setShowColorPicker((prev) => !prev);
         return;
       }
+      if (mod && event.shiftKey) {
+        const k = event.key.toLowerCase();
+        if (k === "l") {
+          event.preventDefault();
+          editor?.chain().focus().setTextAlign("left").run();
+          return;
+        }
+        if (k === "e") {
+          event.preventDefault();
+          editor?.chain().focus().setTextAlign("center").run();
+          return;
+        }
+        if (k === "r") {
+          event.preventDefault();
+          editor?.chain().focus().setTextAlign("right").run();
+          return;
+        }
+        if (k === "j") {
+          event.preventDefault();
+          editor?.chain().focus().setTextAlign("justify").run();
+          return;
+        }
+      }
       if (showEmotionsTool && event.altKey && event.shiftKey) {
         const num = Number.parseInt(event.key, 10);
         if (num >= 1 && num <= Math.min(9, emotions.length)) {
@@ -475,16 +504,60 @@ export function WritingTab({
   const activeMarks = useMemo(() => {
     void activeSelectionVersion;
     if (!editor || editor.isDestroyed) {
-      return { bold: false, italic: false, underline: false, emotionId: null as string | null };
+      return {
+        bold: false,
+        italic: false,
+        underline: false,
+        emotionId: null as string | null,
+        textAlign: "left" as TextAlignValue,
+        fontSizePx: FONT_SIZES[activeFontSizeIdx],
+      };
     }
     const emotionAttrs = editor.getAttributes("emotion") as { emotionId?: string };
+    const textStyleAttrs = editor.getAttributes("textStyle") as { fontSize?: string };
+    const parsedSize = textStyleAttrs?.fontSize
+      ? Number.parseInt(String(textStyleAttrs.fontSize).replace(/[^\d]/g, ""), 10)
+      : NaN;
+    const rawAlign =
+      (editor.getAttributes("paragraph").textAlign as TextAlignValue | undefined) ??
+      (editor.getAttributes("heading").textAlign as TextAlignValue | undefined) ??
+      "left";
+
     return {
       bold: editor.isActive("bold"),
       italic: editor.isActive("italic"),
       underline: editor.isActive("underline"),
       emotionId: emotionAttrs?.emotionId ?? null,
+      textAlign: rawAlign,
+      fontSizePx: Number.isFinite(parsedSize) ? parsedSize : FONT_SIZES[activeFontSizeIdx],
     };
-  }, [editor, activeSelectionVersion]);
+  }, [editor, activeSelectionVersion, activeFontSizeIdx]);
+
+  function applyFontSize(px: number, scope: "selection" | "all" = "selection") {
+    if (!editor || editor.isDestroyed) return;
+    const clamped = Math.max(10, Math.min(48, Math.round(px)));
+    const nearestIdx = FONT_SIZES.reduce(
+      (bestIdx, val, idx) =>
+        Math.abs(val - clamped) < Math.abs(FONT_SIZES[bestIdx] - clamped) ? idx : bestIdx,
+      0
+    );
+    setActiveFontSizeIdx(nearestIdx);
+
+    if (scope === "all") {
+      const { from, to } = editor.state.selection;
+      editor
+        .chain()
+        .focus()
+        .selectAll()
+        .setFontSize(`${clamped}px`)
+        .setTextSelection({ from, to })
+        .run();
+      flashNotice(`Tamanho ${clamped}px aplicado no texto todo.`);
+      return;
+    }
+
+    editor.chain().focus().setFontSize(`${clamped}px`).run();
+  }
 
   const detectedMentions = useMemo(() => {
     if (!activeDoc) return [];
@@ -1334,24 +1407,80 @@ export function WritingTab({
                     className="tw-tool-btn"
                     onClick={() => {
                       const next = Math.max(0, activeFontSizeIdx - 1);
-                      setActiveFontSizeIdx(next);
-                      editor?.chain().focus().setFontSize(`${FONT_SIZES[next]}px`).run();
+                      applyFontSize(FONT_SIZES[next], "selection");
                     }}
-                    title="Diminuir fonte (Ctrl+Shift+<)"
+                    title="Diminuir fonte da seleção/cursor (Ctrl+Shift+<)"
                   >
                     A-
                   </button>
+                  <select
+                    className="select-input tw-size-select"
+                    value={activeMarks.fontSizePx}
+                    aria-label="Tamanho da fonte"
+                    title="Tamanho da fonte na seleção ou no cursor"
+                    onChange={(e) =>
+                      applyFontSize(Number.parseInt(e.target.value, 10) || 18, "selection")
+                    }
+                  >
+                    {FONT_SIZES.map((sz) => (
+                      <option key={sz} value={sz}>
+                        {sz}px
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="button"
                     className="tw-tool-btn"
                     onClick={() => {
                       const next = Math.min(FONT_SIZES.length - 1, activeFontSizeIdx + 1);
-                      setActiveFontSizeIdx(next);
-                      editor?.chain().focus().setFontSize(`${FONT_SIZES[next]}px`).run();
+                      applyFontSize(FONT_SIZES[next], "selection");
                     }}
-                    title="Aumentar fonte (Ctrl+Shift+>)"
+                    title="Aumentar fonte da seleção/cursor (Ctrl+Shift+>)"
                   >
                     A+
+                  </button>
+                  <button
+                    type="button"
+                    className="tw-tool-btn"
+                    onClick={() => applyFontSize(activeMarks.fontSizePx, "all")}
+                    title="Aplicar este tamanho de fonte no texto inteiro"
+                  >
+                    No texto todo
+                  </button>
+
+                  <span className="tw-toolbar-sep" />
+
+                  <button
+                    type="button"
+                    className={`tw-tool-btn ${activeMarks.textAlign === "left" ? "is-active" : ""}`}
+                    onClick={() => editor?.chain().focus().setTextAlign("left").run()}
+                    title="Alinhar à esquerda (Ctrl+Shift+L)"
+                  >
+                    <AlignLeft size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`tw-tool-btn ${activeMarks.textAlign === "center" ? "is-active" : ""}`}
+                    onClick={() => editor?.chain().focus().setTextAlign("center").run()}
+                    title="Centralizar texto (Ctrl+Shift+E)"
+                  >
+                    <AlignCenter size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`tw-tool-btn ${activeMarks.textAlign === "right" ? "is-active" : ""}`}
+                    onClick={() => editor?.chain().focus().setTextAlign("right").run()}
+                    title="Alinhar à direita (Ctrl+Shift+R)"
+                  >
+                    <AlignRight size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`tw-tool-btn ${activeMarks.textAlign === "justify" ? "is-active" : ""}`}
+                    onClick={() => editor?.chain().focus().setTextAlign("justify").run()}
+                    title="Justificar texto (Ctrl+Shift+J)"
+                  >
+                    <AlignJustify size={14} />
                   </button>
 
                   <div className="tw-color-wrap">
@@ -1576,6 +1705,32 @@ export function WritingTab({
                     >
                       S
                     </button>
+                    <span className="tw-bubble-sep" />
+                    <button
+                      type="button"
+                      title="Diminuir fonte destas palavras"
+                      onClick={() => {
+                        const idx = FONT_SIZES.indexOf(activeMarks.fontSizePx);
+                        const next = idx > 0 ? FONT_SIZES[idx - 1] : Math.max(12, activeMarks.fontSizePx - 2);
+                        applyFontSize(next, "selection");
+                      }}
+                    >
+                      A-
+                    </button>
+                    <button
+                      type="button"
+                      title="Aumentar fonte destas palavras"
+                      onClick={() => {
+                        const idx = FONT_SIZES.indexOf(activeMarks.fontSizePx);
+                        const next =
+                          idx >= 0 && idx < FONT_SIZES.length - 1
+                            ? FONT_SIZES[idx + 1]
+                            : Math.min(32, activeMarks.fontSizePx + 2);
+                        applyFontSize(next, "selection");
+                      }}
+                    >
+                      A+
+                    </button>
                     {showEmotionsTool && (
                       <>
                         <span className="tw-bubble-sep" />
@@ -1780,6 +1935,31 @@ export function WritingTab({
                 <Palette size={12} />
                 <span>Cor</span>
                 <kbd>Alt+C</kbd>
+              </div>
+              <div className="tw-shortcuts-divider" />
+              <div className={`tw-shortcut-row ${activeMarks.textAlign === "left" ? "is-on" : ""}`}>
+                <AlignLeft size={12} />
+                <span>Esquerda</span>
+                <kbd>Ctrl+Shift+L</kbd>
+              </div>
+              <div
+                className={`tw-shortcut-row ${activeMarks.textAlign === "center" ? "is-on" : ""}`}
+              >
+                <AlignCenter size={12} />
+                <span>Centralizar</span>
+                <kbd>Ctrl+Shift+E</kbd>
+              </div>
+              <div className={`tw-shortcut-row ${activeMarks.textAlign === "right" ? "is-on" : ""}`}>
+                <AlignRight size={12} />
+                <span>Direita</span>
+                <kbd>Ctrl+Shift+R</kbd>
+              </div>
+              <div
+                className={`tw-shortcut-row ${activeMarks.textAlign === "justify" ? "is-on" : ""}`}
+              >
+                <AlignJustify size={12} />
+                <span>Justificar</span>
+                <kbd>Ctrl+Shift+J</kbd>
               </div>
 
               {isTeatro && (

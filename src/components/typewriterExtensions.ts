@@ -1,6 +1,8 @@
 import { Extension, Mark, mergeAttributes } from "@tiptap/core";
 import type { ScriptBlockRole } from "../../shared/writing";
 
+export type TextAlignValue = "left" | "center" | "right" | "justify";
+
 function hexToTranslucentRgba(hex: string, alpha = 0.28): string {
   const clean = hex.replace("#", "").trim();
   if (!/^[0-9a-f]{6}$/i.test(clean)) {
@@ -28,6 +30,10 @@ declare module "@tiptap/core" {
     };
     scriptBlock: {
       setScriptRole: (role: ScriptBlockRole) => ReturnType;
+    };
+    textAlign: {
+      setTextAlign: (align: TextAlignValue) => ReturnType;
+      unsetTextAlign: () => ReturnType;
     };
   }
 }
@@ -158,6 +164,52 @@ export const ScriptBlockExtension = Extension.create({
         (role: ScriptBlockRole) =>
         ({ commands }) =>
           commands.updateAttributes("paragraph", { scriptRole: role }),
+    };
+  },
+});
+
+export const TextAlignExtension = Extension.create({
+  name: "textAlign",
+
+  addOptions() {
+    return {
+      types: ["heading", "paragraph"],
+    };
+  },
+
+  addGlobalAttributes() {
+    return [
+      {
+        types: this.options.types,
+        attributes: {
+          textAlign: {
+            default: null,
+            parseHTML: (el) => el.style.textAlign || null,
+            renderHTML: (attrs) => {
+              const align = attrs.textAlign as TextAlignValue | null;
+              if (!align || align === "left") return {};
+              return { style: `text-align: ${align}` };
+            },
+          },
+        },
+      },
+    ];
+  },
+
+  addCommands() {
+    return {
+      setTextAlign:
+        (align: TextAlignValue) =>
+        ({ commands }) =>
+          this.options.types.every((type: string) =>
+            commands.updateAttributes(type, { textAlign: align })
+          ),
+      unsetTextAlign:
+        () =>
+        ({ commands }) =>
+          this.options.types.every((type: string) =>
+            commands.resetAttributes(type, "textAlign")
+          ),
     };
   },
 });

@@ -4915,6 +4915,20 @@ code {
   color: var(--text-primary);
 }
 
+.tw-size-select {
+  width: 70px;
+  padding: 4px 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.tw-toolbar-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border-subtle);
+  margin: 0 3px;
+}
+
 .tw-color-wrap {
   position: relative;
 }
