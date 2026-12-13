@@ -5427,6 +5427,209 @@ code {
   gap: 8px;
 }
 
+/* Etapa 12: Aba Itens e Aba Linha do tempo */
+.items-root,
+.timeline-root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.items-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.items-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.items-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.item-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+
+.item-card:hover {
+  border-color: var(--accent-blue);
+  transform: translateY(-1px);
+}
+
+.item-card.is-selected {
+  border-color: var(--accent-blue);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-blue) 22%, transparent);
+}
+
+.item-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.item-card-titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.item-card-titles strong {
+  display: block;
+  font-size: 1rem;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+
+.item-card-titles p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.38;
+}
+
+.item-meta-line {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.item-meta-line span {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.item-relations-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.timeline-header-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.timeline-track {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-left: 8px;
+}
+
+.timeline-node-row {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+}
+
+.timeline-axis-col {
+  position: relative;
+  width: 22px;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.timeline-axis-col::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: -14px;
+  width: 2px;
+  background: var(--border-subtle);
+}
+
+.timeline-node-row:last-child .timeline-axis-col::before {
+  bottom: 50%;
+}
+
+.timeline-dot {
+  position: relative;
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  margin-top: 20px;
+  border-radius: 999px;
+  background: var(--accent-blue);
+  border: 2px solid var(--bg-canvas);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-blue) 35%, transparent);
+}
+
+.timeline-event-card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.timeline-event-card.is-selected {
+  border-color: var(--accent-blue);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-blue) 22%, transparent);
+}
+
+.timeline-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.timeline-when-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.timeline-era-select {
+  width: auto;
+  min-height: 28px;
+  padding: 2px 24px 2px 8px;
+  font-size: 0.78rem;
+}
+
+.timeline-order-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.timeline-event-title {
+  margin: 0;
+  font-size: 1.08rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.timeline-event-title:hover {
+  color: var(--accent-blue);
+}
+
+.timeline-event-summary {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
 
 
 

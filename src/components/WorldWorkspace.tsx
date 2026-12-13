@@ -20,11 +20,13 @@ import { EntitiesDirectory } from "./EntitiesDirectory";
 import { EntityCollectionTab } from "./EntityCollectionTab";
 import { FloatingQuickCapture } from "./FloatingQuickCapture";
 import { GmScreenTab } from "./GmScreenTab";
+import { ItemsTab } from "./ItemsTab";
 import { MapTab } from "./MapTab";
 import { RadarTab } from "./RadarTab";
 import { SessionsTab } from "./SessionsTab";
 import { SheetsTab } from "./SheetsTab";
 import { ThemeSlider } from "./ThemeSlider";
+import { TimelineTab } from "./TimelineTab";
 import { WritingTab } from "./WritingTab";
 import type { ThemeStep } from "../theme";
 
@@ -409,12 +411,12 @@ export function WorldWorkspace({
                 </div>
 
                 <div className="stage-callout">
-                  <strong className="accent-link-text">Etapa 11 concluída:</strong> a{" "}
-                  <strong>IA de texto integrada ao mundo</strong> (com provedor trocável: Ollama
-                  local, Gemini ou OpenAI) já gera lugares e NPCs em duas palavras, ajuda no{" "}
-                  <strong>Radar</strong>, sugere trechos e falas na <strong>Escrita</strong> e
-                  extrai notas de <strong>Sessões</strong>. Na <strong>Etapa 12</strong>, chegam{" "}
-                  <strong>Itens</strong> e <strong>Linha do tempo</strong>!
+                  <strong className="accent-link-text">Etapa 12 concluída:</strong> as abas{" "}
+                  <strong>Itens</strong> (cartas visuais com aparência, origem e vínculos) e{" "}
+                  <strong>Linha do tempo</strong> (cronologia interativa com eras e ordenação)
+                  completaram todas as abas dos três tipos de projeto! Na <strong>Etapa 13</strong>,
+                  chegam <strong>IA de imagem</strong>, importação do <strong>Google Docs</strong> e{" "}
+                  <strong>empacotamento desktop</strong>.
                 </div>
               </section>
             </div>
@@ -508,6 +510,17 @@ export function WorldWorkspace({
               setSelectedWritingDocId(docId);
               setActiveTab("escrita");
             }}
+            onEntitiesCountChange={setEntityCount}
+          />
+        ) : activeTab === "itens" ? (
+          <ItemsTab
+            worldId={world.id}
+            onEntitiesCountChange={setEntityCount}
+          />
+        ) : activeTab === "linha_do_tempo" ? (
+          <TimelineTab
+            worldId={world.id}
+            worldKind={world.kind}
             onEntitiesCountChange={setEntityCount}
           />
         ) : activeTab === "dados" ? (

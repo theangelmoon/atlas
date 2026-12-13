@@ -321,7 +321,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - [x] Etapa 9
 - [x] Etapa 10
 - [x] Etapa 11
-- [ ] Etapa 12
+- [x] Etapa 12
 - [ ] Etapa 13
 
 ### Decisões tomadas
@@ -392,6 +392,10 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
   - Chaves de API guardadas apenas localmente no arquivo `atlas-ai-config.json` dentro de `mundos/` (ignorado pelo Git) e retornadas mascaradas na interface (`AiConfigModal.tsx`).
   - Todo pedido injeta automaticamente o contexto atual do projeto (`buildWorldContextSummary`: entidades, relações, história das fichas e situação do Escudo) para não contradizer o universo.
   - Integrada como sugestão (nunca alterando nada sem confirmação) em quatro pontos: **Improvisar lugar + clima + segredo + NPC em duas palavras** (`AiImprovModal.tsx`, também no **Escudo do Mestre**), **Radar** (*Sugerir com IA*), **Sessões** (*Analisar texto livre com IA* antes de confirmar) e **Escrita** (*Continuar trecho*, *Sugerir falas* ou pedido livre com botão *Inserir no cursor*).
+- **Etapa 12 (Itens, Linha do tempo e conclusão de todas as abas):**
+  - `ItemsTab.tsx` implementa a aba **Itens** com cartas visuais para entidades compartilhadas do tipo `item` (`aparencia`, `origem`, imagem circular via `CircularCrest`, filtro por busca, vínculo com personagens/casas/locais, criação rápida e gaveta lateral `EntityDetailDrawer` com confirmação + desfazer).
+  - `TimelineTab.tsx` implementa a aba **Linha do tempo** com faixa cronológica visual para entidades compartilhadas do tipo `evento` (`quando`, `consequencia`, `era`, ordem numérica `ordem`), filtros por era e busca, reordenação para cima/baixo salva no banco, abertura em detalhes, criação rápida e confirmação + desfazer.
+  - Todas as abas definidas para **RPG**, **Peça de teatro** e **Livro** (`WORLD_TABS`) passam a funcionar diretamente sobre as tabelas SQLite e camada compartilhada.
 
 ## 14. Fase 2: Atlas Web e mesas online
 
