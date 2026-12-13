@@ -675,6 +675,70 @@ export async function createAtlasServer(repositoryOrDir?: WorldRepository | stri
     }
   });
 
+  // Backup automático e Exportação
+  app.get("/api/backup", async (req, res) => {
+    try {
+      const worldId = typeof req.query.worldId === "string" ? req.query.worldId : undefined;
+      const overview = await repo.getBackupOverview(worldId);
+      res.json(overview);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao carregar backups.",
+      });
+    }
+  });
+
+  app.patch("/api/backup/config", async (req, res) => {
+    try {
+      const updated = await repo.updateBackupConfig(req.body ?? {});
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao configurar pasta de backup.",
+      });
+    }
+  });
+
+  app.post("/api/backup/run", async (req, res) => {
+    try {
+      const worldId = typeof req.body?.worldId === "string" ? req.body.worldId : undefined;
+      const result = await repo.runBackupNow(worldId);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao executar backup.",
+      });
+    }
+  });
+
+  app.post("/api/backup/restore", async (req, res) => {
+    try {
+      const fileName = String(req.body?.fileName ?? "");
+      const world = await repo.restoreBackupSnapshot(fileName);
+      res.json(world);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao restaurar backup.",
+      });
+    }
+  });
+
+  app.get("/api/worlds/:id/export", async (req, res) => {
+    try {
+      const rawFmt = String(req.query.format ?? "markdown");
+      const format =
+        rawFmt === "txt" || rawFmt === "json" || rawFmt === "sqlite" ? rawFmt : "markdown";
+      const file = await repo.exportWorldFile(req.params.id, format);
+      res.setHeader("Content-Type", file.mimeType);
+      res.setHeader("Content-Disposition", `attachment; filename="${file.fileName}"`);
+      res.send(file.content);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao exportar projeto.",
+      });
+    }
+  });
+
   if (isProduction) {
     const distDir = path.resolve(process.cwd(), "dist");
     app.use(express.static(distDir));

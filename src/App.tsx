@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FolderOpen, Plus, RotateCcw } from "lucide-react";
+import { FolderOpen, FolderSync, Plus, RotateCcw } from "lucide-react";
 import {
   createWorld,
   deleteWorld,
@@ -9,6 +9,7 @@ import {
   updateWorld,
 } from "./api/worlds";
 import { AtlasLogo } from "./components/AtlasLogo";
+import { BackupAndExportModal } from "./components/BackupAndExportModal";
 import { CreateWorldModal } from "./components/CreateWorldModal";
 import { DeleteWorldModal } from "./components/DeleteWorldModal";
 import { FloatingDiceRoller } from "./components/FloatingDiceRoller";
@@ -36,6 +37,7 @@ export function App() {
   const [undoDelete, setUndoDelete] = useState<{ id: string; name: string } | null>(null);
   const [themeLevel, setThemeLevel] = useState<ThemeStep>(() => loadSavedThemeLevel());
   const [activeWorldTab, setActiveWorldTab] = useState<string>("visao_geral");
+  const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
 
   useEffect(() => {
     applyThemeLevel(themeLevel);
@@ -174,6 +176,10 @@ export function App() {
           onBack={closeWorld}
           onUpdate={handleUpdateWorld}
           onActiveTabChange={setActiveWorldTab}
+          onWorldRestored={async (restored) => {
+            setActiveWorld(restored);
+            await refreshWorlds();
+          }}
         />
       ) : (
         <div className="atlas-container">
@@ -188,6 +194,13 @@ export function App() {
 
             <div className="atlas-topbar-actions">
               <ThemeSlider value={themeLevel} onChange={setThemeLevel} />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setIsBackupModalOpen(true)}
+              >
+                <FolderSync size={17} /> Backup
+              </button>
               <button type="button" className="btn btn-primary" onClick={() => setIsCreateOpen(true)}>
                 <Plus size={18} /> Novo projeto
               </button>
@@ -249,6 +262,16 @@ export function App() {
               world={worldToDelete}
               onClose={() => setWorldToDelete(null)}
               onConfirm={handleConfirmDelete}
+            />
+          ) : null}
+
+          {isBackupModalOpen ? (
+            <BackupAndExportModal
+              initialMode="backup"
+              onClose={() => setIsBackupModalOpen(false)}
+              onWorldRestored={async () => {
+                await refreshWorlds();
+              }}
             />
           ) : null}
 

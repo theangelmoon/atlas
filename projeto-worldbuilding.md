@@ -318,7 +318,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - [x] Etapa 6
 - [x] Etapa 7
 - [x] Etapa 8
-- [ ] Etapa 9
+- [x] Etapa 9
 - [ ] Etapa 10
 - [ ] Etapa 11
 - [ ] Etapa 12
@@ -373,6 +373,11 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
   - Tabelas `sessions` e `quick_captures` no SQLite com UUIDs e datas (`shared/sessions.ts`), alimentando a aba **Sessões** (Campanha de RPG) e a aba **Notas** (Peça de teatro e Livro).
   - **Captura rápida sempre acessível:** botão flutuante global (`FloatingQuickCapture`, atalho `Alt+Q`) em qualquer tela do projeto para salvar ideias, NPCs, locais e promessas em poucos segundos, com opção de criar a entidade no mesmo clique.
   - Extração assistida de notas de sessão (`extractSessionProposals`): analisa menções `[[Nome]]`, entidades já existentes e pistas (`NPC:`, `Local:`, `Promessa:`) propondo criar, atualizar entidades ou adicionar ganchos — **sempre pedindo confirmação explícita** do usuário (a IA da Etapa 11 ampliará essa extração para textos livres).
+
+- **Etapa 9 (Backup automático e Exportação):**
+  - Exportação completa de qualquer projeto em **Markdown (`.md`)**, **Texto comum (`.txt`)**, **JSON (`.json`)** ou cópia fiel do **SQLite (`.sqlite`)** via `shared/backup.ts`, incluindo entidades, relações, mapas, fichas, sessões, capturas e notas do Escudo do Mestre.
+  - **Backup automático em pasta escolhida pelo usuário** (com detecção de pastas locais/nuvem como Google Drive, OneDrive e Dropbox, ou pasta padrão `_backups`), retenção configurável das últimas versões por mundo (`keepVersions`), execução periódica automática e restauração segura com cópia prévia em `_lixeira` e confirmação explícita.
+  - A exportação para **PDF** e **Word (.docx)** formatados será entregue na Etapa 10 junto ao editor estilo máquina de escrever.
 
 ## 14. Fase 2: Atlas Web e mesas online
 

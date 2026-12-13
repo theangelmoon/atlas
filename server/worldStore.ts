@@ -1,7 +1,20 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import {
+  formatWorldAsMarkdown,
+  formatWorldAsPlainText,
+  slugifyExportFileName,
+  type BackupConfig,
+  type BackupFolderSuggestion,
+  type BackupOverview,
+  type BackupSnapshotEntry,
+  type ExportFormat,
+  type UpdateBackupConfigInput,
+  type WorldExportBundle,
+} from "../shared/backup.js";
 import type {
   BinaryAsset,
   CreateSheetInput,
@@ -1184,11 +1197,143 @@ function insertEntityInDb(db: DatabaseSync, worldId: string, input: CreateEntity
 export class SqliteWorldRepository implements WorldRepository {
   readonly worldsDir: string;
   readonly trashDir: string;
+  readonly backupConfigPath: string;
+  private backupTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(worldsDir = path.resolve(process.cwd(), "mundos")) {
     this.worldsDir = worldsDir;
     this.trashDir = path.join(worldsDir, "_lixeira");
+    this.backupConfigPath = path.join(worldsDir, "atlas-backup-config.json");
     this.ensureDirs();
+    this.startAutoBackupLoop();
+  }
+
+  private startAutoBackupLoop(): void {
+    this.backupTimer = setInterval(() => {
+      void this.checkScheduledBackup();
+    }, 60_000);
+    this.backupTimer.unref();
+  }
+
+  private readBackupConfig(): BackupConfig {
+    const now = new Date().toISOString();
+    const defaults: BackupConfig = {
+      id: crypto.randomUUID(),
+      enabled: false,
+      backupDir: path.join(this.worldsDir, "_backups"),
+      keepVersions: 5,
+      intervalMinutes: 15,
+      lastBackupAt: null,
+      lastError: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    if (!fs.existsSync(this.backupConfigPath)) {
+      return defaults;
+    }
+
+    try {
+      const raw = JSON.parse(fs.readFileSync(this.backupConfigPath, "utf8")) as Partial<BackupConfig>;
+      return {
+        id: typeof raw.id === "string" && UUID_RE.test(raw.id) ? raw.id : defaults.id,
+        enabled: Boolean(raw.enabled),
+        backupDir:
+          typeof raw.backupDir === "string" && raw.backupDir.trim()
+            ? raw.backupDir.trim()
+            : defaults.backupDir,
+        keepVersions:
+          typeof raw.keepVersions === "number" && Number.isFinite(raw.keepVersions)
+            ? Math.max(1, Math.min(30, Math.trunc(raw.keepVersions)))
+            : 5,
+        intervalMinutes:
+          typeof raw.intervalMinutes === "number" && Number.isFinite(raw.intervalMinutes)
+            ? Math.max(1, Math.min(1440, Math.trunc(raw.intervalMinutes)))
+            : 15,
+        lastBackupAt: typeof raw.lastBackupAt === "string" ? raw.lastBackupAt : null,
+        lastError: typeof raw.lastError === "string" ? raw.lastError : null,
+        createdAt: typeof raw.createdAt === "string" ? raw.createdAt : now,
+        updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : now,
+      };
+    } catch {
+      return defaults;
+    }
+  }
+
+  private writeBackupConfig(config: BackupConfig): void {
+    this.ensureDirs();
+    fs.writeFileSync(this.backupConfigPath, JSON.stringify(config, null, 2), "utf8");
+  }
+
+  private detectBackupFolderSuggestions(): BackupFolderSuggestion[] {
+    const suggestions: BackupFolderSuggestion[] = [
+      {
+        label: "Pasta padrão do Atlas (_backups)",
+        path: path.join(this.worldsDir, "_backups"),
+      },
+    ];
+    const home = os.homedir();
+    const candidates = [
+      { label: "Google Drive", sub: path.join(home, "Google Drive") },
+      { label: "Meu Drive", sub: path.join(home, "Meu Drive") },
+      { label: "OneDrive", sub: path.join(home, "OneDrive") },
+      { label: "Dropbox", sub: path.join(home, "Dropbox") },
+      { label: "Documentos", sub: path.join(home, "Documents") },
+    ];
+    for (const c of candidates) {
+      if (fs.existsSync(c.sub)) {
+        suggestions.push({
+          label: `${c.label} (Backups Atlas)`,
+          path: path.join(c.sub, "Backups Atlas"),
+        });
+      }
+    }
+    return suggestions;
+  }
+
+  private listSnapshotEntries(backupDir: string, filterWorldId?: string): BackupSnapshotEntry[] {
+    if (!backupDir || !fs.existsSync(backupDir)) {
+      return [];
+    }
+    const entries = fs.readdirSync(backupDir, { withFileTypes: true });
+    const result: BackupSnapshotEntry[] = [];
+
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith(".sqlite")) continue;
+      const fullPath = path.join(backupDir, entry.name);
+      try {
+        const stat = fs.statSync(fullPath);
+        const summary = readWorldSummaryFromFile(fullPath);
+        if (filterWorldId && summary.id !== filterWorldId) continue;
+        result.push({
+          id: crypto.randomUUID(),
+          fileName: entry.name,
+          worldId: summary.id,
+          worldName: summary.name,
+          sizeBytes: stat.size,
+          createdAt: stat.mtime.toISOString(),
+        });
+      } catch {
+        // Ignore unrelated or corrupt sqlite files
+      }
+    }
+
+    return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  private async checkScheduledBackup(): Promise<void> {
+    const config = this.readBackupConfig();
+    if (!config.enabled || !config.backupDir.trim()) return;
+
+    const lastMs = config.lastBackupAt ? new Date(config.lastBackupAt).getTime() : 0;
+    const dueMs = config.intervalMinutes * 60_000;
+    if (Date.now() - lastMs < dueMs) return;
+
+    try {
+      await this.runBackupNow();
+    } catch {
+      // Errors are persisted onto config.lastError inside runBackupNow
+    }
   }
 
   private ensureDirs(): void {
@@ -3081,6 +3226,243 @@ export class SqliteWorldRepository implements WorldRepository {
       db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
       return { createdEntities, updatedEntities, addedPromises };
     });
+  }
+
+  async getBackupOverview(worldId?: string): Promise<BackupOverview> {
+    const config = this.readBackupConfig();
+    const snapshots = this.listSnapshotEntries(config.backupDir, worldId);
+    return {
+      config,
+      snapshots,
+      suggestions: this.detectBackupFolderSuggestions(),
+    };
+  }
+
+  async updateBackupConfig(input: UpdateBackupConfigInput): Promise<BackupConfig> {
+    const current = this.readBackupConfig();
+    const now = new Date().toISOString();
+
+    const nextDir =
+      input.backupDir !== undefined
+        ? input.backupDir.trim() || current.backupDir
+        : current.backupDir;
+    const nextEnabled =
+      input.enabled !== undefined ? Boolean(input.enabled) : current.enabled;
+
+    if (nextEnabled) {
+      if (!nextDir) {
+        throw new Error("Escolha uma pasta para salvar os backups automáticos.");
+      }
+      fs.mkdirSync(nextDir, { recursive: true });
+      const probe = path.join(nextDir, `.atlas-write-test-${Date.now()}.tmp`);
+      fs.writeFileSync(probe, "ok", "utf8");
+      fs.unlinkSync(probe);
+    }
+
+    const next: BackupConfig = {
+      ...current,
+      enabled: nextEnabled,
+      backupDir: nextDir,
+      keepVersions:
+        input.keepVersions !== undefined
+          ? Math.max(1, Math.min(30, Math.trunc(input.keepVersions)))
+          : current.keepVersions,
+      intervalMinutes:
+        input.intervalMinutes !== undefined
+          ? Math.max(1, Math.min(1440, Math.trunc(input.intervalMinutes)))
+          : current.intervalMinutes,
+      lastError: null,
+      updatedAt: now,
+    };
+
+    this.writeBackupConfig(next);
+    return next;
+  }
+
+  async runBackupNow(
+    worldId?: string
+  ): Promise<{ created: BackupSnapshotEntry[]; overview: BackupOverview }> {
+    const config = this.readBackupConfig();
+    const targetDir = config.backupDir.trim();
+    if (!targetDir) {
+      throw new Error("Configure uma pasta de backup antes de executar.");
+    }
+
+    const nowDate = new Date();
+    const nowIso = nowDate.toISOString();
+    const stamp = nowIso.replace(/[:.]/g, "-");
+
+    try {
+      fs.mkdirSync(targetDir, { recursive: true });
+      const worldsToBackup = worldId
+        ? (() => {
+            const one = readWorldSummaryFromFile(
+              this.requireWorldFile(worldId) ??
+                (() => {
+                  throw new Error("Projeto não encontrado.");
+                })()
+            );
+            return [one];
+          })()
+        : await this.listWorlds();
+
+      const created: BackupSnapshotEntry[] = [];
+
+      for (const world of worldsToBackup) {
+        const srcPath = this.requireWorldFile(world.id);
+        if (!srcPath) continue;
+
+        const slug = slugifyExportFileName(world.name);
+        const destName = `${slug}__${world.id}__${stamp}.sqlite`;
+        const destPath = path.join(targetDir, destName);
+        fs.copyFileSync(srcPath, destPath);
+
+        const stat = fs.statSync(destPath);
+        created.push({
+          id: crypto.randomUUID(),
+          fileName: destName,
+          worldId: world.id,
+          worldName: world.name,
+          sizeBytes: stat.size,
+          createdAt: stat.mtime.toISOString(),
+        });
+
+        // Keep only the latest keepVersions backups per world
+        const existingForWorld = this.listSnapshotEntries(targetDir, world.id);
+        const toDelete = existingForWorld.slice(config.keepVersions);
+        for (const old of toDelete) {
+          const oldPath = path.join(targetDir, old.fileName);
+          if (fs.existsSync(oldPath)) {
+            fs.unlinkSync(oldPath);
+          }
+        }
+      }
+
+      const updatedConfig: BackupConfig = {
+        ...config,
+        lastBackupAt: nowIso,
+        lastError: null,
+        updatedAt: nowIso,
+      };
+      this.writeBackupConfig(updatedConfig);
+
+      return {
+        created,
+        overview: await this.getBackupOverview(worldId),
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erro ao salvar backup.";
+      this.writeBackupConfig({
+        ...config,
+        lastError: msg,
+        updatedAt: nowIso,
+      });
+      throw new Error(msg);
+    }
+  }
+
+  async restoreBackupSnapshot(fileName: string): Promise<WorldSummary> {
+    const config = this.readBackupConfig();
+    const safeBaseName = path.basename(fileName.trim());
+    if (!safeBaseName || !safeBaseName.endsWith(".sqlite")) {
+      throw new Error("Arquivo de backup inválido.");
+    }
+
+    const srcPath = path.join(config.backupDir, safeBaseName);
+    if (!fs.existsSync(srcPath)) {
+      throw new Error("Arquivo de backup não encontrado na pasta configurada.");
+    }
+
+    const summary = readWorldSummaryFromFile(srcPath);
+    const destPath = path.join(this.worldsDir, `${summary.id}.sqlite`);
+
+    // Save safety copy in _lixeira before overwriting any existing active world
+    if (fs.existsSync(destPath)) {
+      const safetyPath = path.join(
+        this.trashDir,
+        `${summary.id}_pre_restore_${Date.now()}.sqlite`
+      );
+      fs.copyFileSync(destPath, safetyPath);
+    }
+
+    fs.copyFileSync(srcPath, destPath);
+    return readWorldSummaryFromFile(destPath);
+  }
+
+  async getWorldExportBundle(worldId: string): Promise<WorldExportBundle> {
+    const [world, entities, relations, maps, sheets, sessions, quickCaptures, gmScreen] =
+      await Promise.all([
+        this.getWorld(worldId),
+        this.listEntities(worldId),
+        this.listRelations(worldId),
+        this.listMaps(worldId),
+        this.listSheets(worldId),
+        this.listSessions(worldId),
+        this.listQuickCaptures(worldId),
+        this.getGmScreenState(worldId),
+      ]);
+
+    if (!world) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return {
+      exportedAt: new Date().toISOString(),
+      atlasVersion: "0.1.0",
+      world,
+      entities,
+      relations,
+      maps,
+      sheets,
+      sessions,
+      quickCaptures,
+      gmScreen,
+    };
+  }
+
+  async exportWorldFile(
+    worldId: string,
+    format: ExportFormat
+  ): Promise<{ fileName: string; mimeType: string; content: string | Buffer }> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const summary = readWorldSummaryFromFile(filePath);
+    const slug = slugifyExportFileName(summary.name);
+
+    if (format === "sqlite") {
+      return {
+        fileName: `${slug}.sqlite`,
+        mimeType: "application/octet-stream",
+        content: fs.readFileSync(filePath),
+      };
+    }
+
+    const bundle = await this.getWorldExportBundle(worldId);
+
+    if (format === "json") {
+      return {
+        fileName: `${slug}.json`,
+        mimeType: "application/json; charset=utf-8",
+        content: JSON.stringify(bundle, null, 2),
+      };
+    }
+
+    if (format === "txt") {
+      return {
+        fileName: `${slug}.txt`,
+        mimeType: "text/plain; charset=utf-8",
+        content: formatWorldAsPlainText(bundle),
+      };
+    }
+
+    return {
+      fileName: `${slug}.md`,
+      mimeType: "text/markdown; charset=utf-8",
+      content: formatWorldAsMarkdown(bundle),
+    };
   }
 }
 

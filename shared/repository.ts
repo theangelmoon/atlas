@@ -1,4 +1,12 @@
 import type {
+  BackupConfig,
+  BackupOverview,
+  BackupSnapshotEntry,
+  ExportFormat,
+  UpdateBackupConfigInput,
+  WorldExportBundle,
+} from "./backup.js";
+import type {
   CreateQuickCreatureTemplateInput,
   GmScreenState,
   PromoteQuickCreatureInput,
@@ -163,4 +171,15 @@ export interface WorldRepository {
     sessionId: string | null,
     proposals: ConfirmedSessionProposalInput[]
   ): Promise<ApplySessionProposalsResult>;
+
+  // Backup automático e Exportação
+  getBackupOverview(worldId?: string): Promise<BackupOverview>;
+  updateBackupConfig(input: UpdateBackupConfigInput): Promise<BackupConfig>;
+  runBackupNow(worldId?: string): Promise<{ created: BackupSnapshotEntry[]; overview: BackupOverview }>;
+  restoreBackupSnapshot(fileName: string): Promise<WorldSummary>;
+  getWorldExportBundle(worldId: string): Promise<WorldExportBundle>;
+  exportWorldFile(
+    worldId: string,
+    format: ExportFormat
+  ): Promise<{ fileName: string; mimeType: string; content: string | Buffer }>;
 }

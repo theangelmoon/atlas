@@ -1,4 +1,11 @@
 import type {
+  BackupConfig,
+  BackupOverview,
+  BackupSnapshotEntry,
+  ExportFormat,
+  UpdateBackupConfigInput,
+} from "../../shared/backup";
+import type {
   CreateQuickCreatureTemplateInput,
   GmScreenState,
   PromoteQuickCreatureInput,
@@ -480,4 +487,36 @@ export function deleteQuickCapture(
       method: "DELETE",
     }
   );
+}
+
+export function getBackupOverview(worldId?: string): Promise<BackupOverview> {
+  const qs = worldId ? `?worldId=${encodeURIComponent(worldId)}` : "";
+  return request(`/api/backup${qs}`);
+}
+
+export function updateBackupConfig(input: UpdateBackupConfigInput): Promise<BackupConfig> {
+  return request("/api/backup/config", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function runBackupNow(
+  worldId?: string
+): Promise<{ created: BackupSnapshotEntry[]; overview: BackupOverview }> {
+  return request("/api/backup/run", {
+    method: "POST",
+    body: JSON.stringify(worldId ? { worldId } : {}),
+  });
+}
+
+export function restoreBackupSnapshot(fileName: string): Promise<WorldSummary> {
+  return request("/api/backup/restore", {
+    method: "POST",
+    body: JSON.stringify({ fileName }),
+  });
+}
+
+export function getWorldExportUrl(worldId: string, format: ExportFormat): string {
+  return `/api/worlds/${encodeURIComponent(worldId)}/export?format=${encodeURIComponent(format)}`;
 }

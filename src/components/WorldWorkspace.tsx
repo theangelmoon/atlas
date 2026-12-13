@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { ArrowLeft, Check, Compass, Database, ImagePlus, Layers, Sparkles } from "lucide-react";
+import { ArrowLeft, Check, Compass, Database, Download, FolderSync, ImagePlus, Layers, Sparkles } from "lucide-react";
 import {
   COVER_PRESETS,
   WORLD_KIND_LABELS,
@@ -11,6 +11,7 @@ import {
   type WorldTabId,
 } from "../types";
 import { AtlasLogo } from "./AtlasLogo";
+import { BackupAndExportModal } from "./BackupAndExportModal";
 import { compressCoverImage } from "./CreateWorldModal";
 import { DiceRollerPanel } from "./DiceRollerPanel";
 import { EntitiesDirectory } from "./EntitiesDirectory";
@@ -31,6 +32,7 @@ interface WorldWorkspaceProps {
   onBack: () => void;
   onUpdate: (id: string, input: UpdateWorldInput) => Promise<WorldSummary>;
   onActiveTabChange?: (tab: string) => void;
+  onWorldRestored?: (world: WorldSummary) => Promise<void> | void;
 }
 
 type ActiveTab = "visao_geral" | WorldTabId;
@@ -56,6 +58,7 @@ export function WorldWorkspace({
   onBack,
   onUpdate,
   onActiveTabChange,
+  onWorldRestored,
 }: WorldWorkspaceProps) {
   const [name, setName] = useState(world.name);
   const [tagline, setTagline] = useState(world.tagline);
@@ -66,6 +69,7 @@ export function WorldWorkspace({
   const [activeTab, setActiveTab] = useState<ActiveTab>("visao_geral");
   const [entityCount, setEntityCount] = useState<number>(world.entityCount);
   const [captureRefreshToken, setCaptureRefreshToken] = useState(0);
+  const [backupModalMode, setBackupModalMode] = useState<"export" | "backup" | null>(null);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -192,6 +196,22 @@ export function WorldWorkspace({
 
             <div className="workspace-title-right">
               <ThemeSlider value={themeLevel} onChange={onThemeChange} />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setBackupModalMode("backup")}
+                title="Configurar pasta e fazer backup automático"
+              >
+                <FolderSync size={15} /> Backup
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setBackupModalMode("export")}
+                title="Baixar mundo em Markdown, Texto, JSON ou SQLite"
+              >
+                <Download size={15} /> Exportar
+              </button>
               <div className={`save-indicator ${saveState === "saving" ? "is-saving" : ""}`}>
                 <Check size={14} />
                 {saveState === "saving"
@@ -367,11 +387,11 @@ export function WorldWorkspace({
                 </div>
 
                 <div className="stage-callout">
-                  <strong className="accent-link-text">Etapa 8 concluída:</strong> a aba{" "}
-                  <strong>{world.kind === "rpg" ? "Sessões" : "Notas"}</strong> e o botão flutuante
-                  de <strong>Captura rápida</strong> (`Alt+Q`) já funcionam em qualquer tela para
-                  registrar sessões, promessas e extrair entidades para o mundo. Na{" "}
-                  <strong>Etapa 9</strong>, chega o <strong>Backup automático e exportação</strong>!
+                  <strong className="accent-link-text">Etapa 9 concluída:</strong> agora você pode
+                  configurar <strong>Backup automático em pasta</strong> (com histórico de versões
+                  e restauração segura) e <strong>Exportar</strong> seu projeto em Markdown, Texto
+                  comum, JSON ou SQLite. Na <strong>Etapa 10</strong>, chega o{" "}
+                  <strong>Editor estilo máquina de escrever</strong> com exportação PDF e Word!
                 </div>
               </section>
             </div>
@@ -487,6 +507,18 @@ export function WorldWorkspace({
         hidden={activeTab === "sessoes" || activeTab === "notas"}
         onCaptureCreated={() => setCaptureRefreshToken((n) => n + 1)}
       />
+
+      {backupModalMode && (
+        <BackupAndExportModal
+          world={world}
+          initialMode={backupModalMode}
+          onClose={() => setBackupModalMode(null)}
+          onWorldRestored={async (restored) => {
+            setBackupModalMode(null);
+            await onWorldRestored?.(restored);
+          }}
+        />
+      )}
     </div>
   );
 }
