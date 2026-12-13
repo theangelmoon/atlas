@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FolderOpen, FolderSync, Plus, RotateCcw } from "lucide-react";
+import { Cpu, FolderOpen, FolderSync, Plus, RotateCcw } from "lucide-react";
 import {
   createWorld,
   deleteWorld,
@@ -8,6 +8,7 @@ import {
   restoreWorld,
   updateWorld,
 } from "./api/worlds";
+import { AiConfigModal } from "./components/AiConfigModal";
 import { AtlasLogo } from "./components/AtlasLogo";
 import { BackupAndExportModal } from "./components/BackupAndExportModal";
 import { CreateWorldModal } from "./components/CreateWorldModal";
@@ -38,6 +39,7 @@ export function App() {
   const [themeLevel, setThemeLevel] = useState<ThemeStep>(() => loadSavedThemeLevel());
   const [activeWorldTab, setActiveWorldTab] = useState<string>("visao_geral");
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
+  const [isAiConfigOpen, setIsAiConfigOpen] = useState(false);
 
   useEffect(() => {
     applyThemeLevel(themeLevel);
@@ -197,6 +199,13 @@ export function App() {
               <button
                 type="button"
                 className="btn btn-secondary"
+                onClick={() => setIsAiConfigOpen(true)}
+              >
+                <Cpu size={17} /> Configurar IA
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
                 onClick={() => setIsBackupModalOpen(true)}
               >
                 <FolderSync size={17} /> Backup
@@ -274,6 +283,8 @@ export function App() {
               }}
             />
           ) : null}
+
+          {isAiConfigOpen ? <AiConfigModal onClose={() => setIsAiConfigOpen(false)} /> : null}
 
           {undoDelete ? (
             <div className="toast-bar" role="status">

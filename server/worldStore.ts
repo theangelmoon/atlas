@@ -4,6 +4,25 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
+  DEFAULT_MODELS_BY_PROVIDER,
+  DEFAULT_URLS_BY_PROVIDER,
+  buildWorldContextSummary,
+  type AiAssistRequest,
+  type AiAssistResponse,
+  type AiConfigView,
+  type AiImprovPlaceSuggestion,
+  type AiProviderKind,
+  type UpdateAiConfigInput,
+} from "../shared/ai.js";
+import {
+  StandardAiTextProvider,
+  extractJsonObjectSafe,
+  maskApiKey,
+  resolveEffectiveApiKey,
+  type AiTextProvider,
+  type StoredAiConfig,
+} from "./aiProvider.js";
+import {
   formatWorldAsMarkdown,
   formatWorldAsPlainText,
   slugifyExportFileName,
@@ -70,6 +89,7 @@ import type {
   CreateSessionInput,
   QuickCaptureCategory,
   QuickCaptureNote,
+  SessionExtractionProposal,
   SessionLog,
   UpdateQuickCaptureInput,
   UpdateSessionInput,
@@ -1297,14 +1317,76 @@ export class SqliteWorldRepository implements WorldRepository {
   readonly worldsDir: string;
   readonly trashDir: string;
   readonly backupConfigPath: string;
+  readonly aiConfigPath: string;
+  private readonly aiProvider: AiTextProvider;
   private backupTimer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(worldsDir = path.resolve(process.cwd(), "mundos")) {
+  constructor(
+    worldsDir = path.resolve(process.cwd(), "mundos"),
+    aiProvider: AiTextProvider = new StandardAiTextProvider()
+  ) {
     this.worldsDir = worldsDir;
     this.trashDir = path.join(worldsDir, "_lixeira");
     this.backupConfigPath = path.join(worldsDir, "atlas-backup-config.json");
+    this.aiConfigPath = path.join(worldsDir, "atlas-ai-config.json");
+    this.aiProvider = aiProvider;
     this.ensureDirs();
     this.startAutoBackupLoop();
+  }
+
+  private readStoredAiConfig(): StoredAiConfig {
+    const now = new Date().toISOString();
+    const defaults: StoredAiConfig = {
+      id: crypto.randomUUID(),
+      provider: "ollama",
+      model: DEFAULT_MODELS_BY_PROVIDER.ollama,
+      baseUrl: DEFAULT_URLS_BY_PROVIDER.ollama,
+      apiKey: "",
+      updatedAt: now,
+    };
+
+    if (!fs.existsSync(this.aiConfigPath)) {
+      return defaults;
+    }
+
+    try {
+      const raw = JSON.parse(fs.readFileSync(this.aiConfigPath, "utf8")) as Partial<StoredAiConfig>;
+      const provider: AiProviderKind =
+        raw.provider === "gemini" ||
+        raw.provider === "openai" ||
+        raw.provider === "custom_openai"
+          ? raw.provider
+          : "ollama";
+      return {
+        id: typeof raw.id === "string" && UUID_RE.test(raw.id) ? raw.id : defaults.id,
+        provider,
+        model:
+          typeof raw.model === "string" && raw.model.trim()
+            ? raw.model.trim()
+            : DEFAULT_MODELS_BY_PROVIDER[provider],
+        baseUrl:
+          typeof raw.baseUrl === "string" && raw.baseUrl.trim()
+            ? raw.baseUrl.trim()
+            : DEFAULT_URLS_BY_PROVIDER[provider],
+        apiKey: typeof raw.apiKey === "string" ? raw.apiKey : "",
+        updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : now,
+      };
+    } catch {
+      return defaults;
+    }
+  }
+
+  private toAiConfigView(cfg: StoredAiConfig): AiConfigView {
+    const effectiveKey = resolveEffectiveApiKey(cfg);
+    return {
+      id: cfg.id,
+      provider: cfg.provider,
+      model: cfg.model,
+      baseUrl: cfg.baseUrl,
+      hasApiKey: effectiveKey.length > 0,
+      apiKeyMasked: maskApiKey(effectiveKey),
+      updatedAt: cfg.updatedAt,
+    };
   }
 
   private startAutoBackupLoop(): void {
@@ -4115,6 +4197,242 @@ export class SqliteWorldRepository implements WorldRepository {
       format: options.format,
       includeEmotions: options.includeEmotions,
     });
+  }
+
+  async getAiConfig(): Promise<AiConfigView> {
+    return this.toAiConfigView(this.readStoredAiConfig());
+  }
+
+  async updateAiConfig(input: UpdateAiConfigInput): Promise<AiConfigView> {
+    const current = this.readStoredAiConfig();
+    const provider: AiProviderKind =
+      input.provider === "ollama" ||
+      input.provider === "gemini" ||
+      input.provider === "openai" ||
+      input.provider === "custom_openai"
+        ? input.provider
+        : current.provider;
+
+    const providerChanged = provider !== current.provider;
+    const model =
+      input.model !== undefined && input.model.trim()
+        ? input.model.trim()
+        : providerChanged
+          ? DEFAULT_MODELS_BY_PROVIDER[provider]
+          : current.model;
+    const baseUrl =
+      input.baseUrl !== undefined && input.baseUrl.trim()
+        ? input.baseUrl.trim()
+        : providerChanged
+          ? DEFAULT_URLS_BY_PROVIDER[provider]
+          : current.baseUrl;
+
+    let apiKey = current.apiKey;
+    if (input.clearApiKey) {
+      apiKey = "";
+    } else if (input.apiKey !== undefined && input.apiKey.trim()) {
+      apiKey = input.apiKey.trim();
+    }
+
+    const next: StoredAiConfig = {
+      id: current.id,
+      provider,
+      model,
+      baseUrl,
+      apiKey,
+      updatedAt: new Date().toISOString(),
+    };
+
+    this.ensureDirs();
+    fs.writeFileSync(this.aiConfigPath, JSON.stringify(next, null, 2), "utf8");
+    return this.toAiConfigView(next);
+  }
+
+  async runAiAssist(worldId: string, request: AiAssistRequest): Promise<AiAssistResponse> {
+    const [world, entities, relations, sheets, gmScreen] = await Promise.all([
+      this.getWorld(worldId),
+      this.listEntities(worldId),
+      this.listRelations(worldId),
+      this.listSheets(worldId),
+      this.getGmScreenState(worldId),
+    ]);
+
+    if (!world) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const config = this.readStoredAiConfig();
+    const worldContext = buildWorldContextSummary({
+      world,
+      entities,
+      relations,
+      sheets,
+      situationText: gmScreen.situationText,
+    });
+
+    const systemBase = [
+      "Você é o assistente criativo do aplicativo Atlas.",
+      "Responda SEMPRE em português do Brasil claro, natural e envolvente.",
+      "Consulte as entidades e relações abaixo para NUNCA contradizer o mundo que já existe.",
+      "",
+      worldContext,
+    ].join("\n");
+
+    let userPrompt = request.prompt.trim();
+    let jsonMode = false;
+
+    if (request.action === "improv_place") {
+      jsonMode = true;
+      userPrompt = [
+        `Os jogadores entraram num lugar improvisado a partir desta ideia curta: "${request.prompt}".`,
+        "Crie um lugar coerente com o mundo e retorne EXATAMENTE um JSON com estes campos:",
+        `{`,
+        `  "placeName": "nome evocativo do lugar",`,
+        `  "climate": "clima, cheiro e atmosfera em 1-2 frases",`,
+        `  "secret": "um segredo ou gancho escondido neste lugar",`,
+        `  "npcName": "nome de um NPC encontrado lá",`,
+        `  "npcRole": "papel do NPC (ex.: estalajadeiro, guarda)",`,
+        `  "npcSummary": "1 frase sobre aparência, desejo ou comportamento deste NPC"`,
+        `}`,
+      ].join("\n");
+    } else if (request.action === "improv_npc") {
+      userPrompt = [
+        `Crie um NPC rápido coerente com este mundo a partir do pedido: "${request.prompt}".`,
+        "Informe: Nome, Papel, 1 traço marcante de aparência, o que ele quer e 1 segredo curto.",
+      ].join("\n");
+    } else if (request.action === "radar_suggestion") {
+      userPrompt = [
+        `Alerta do Radar para ${request.targetName ? `"${request.targetName}"` : "o mundo"}: ${request.prompt}`,
+        request.contextExcerpt ? `Contexto atual: ${request.contextExcerpt}` : "",
+        "Escreva APENAS o texto sugerido (1 a 3 frases curtas, direto ao ponto) pronto para preencher o campo sem explicações extras.",
+      ]
+        .filter(Boolean)
+        .join("\n");
+    } else if (request.action === "writing_continue") {
+      userPrompt = [
+        request.contextExcerpt
+          ? `Trecho recente do texto:\n"""\n${request.contextExcerpt.slice(-1800)}\n"""`
+          : "",
+        `Pedido do autor: ${request.prompt || "Continue este trecho naturalmente no mesmo tom e estilo."}`,
+        "Retorne apenas 1 ou 2 parágrafos sugeridos para continuar a cena.",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+    } else if (request.action === "writing_dialogue") {
+      userPrompt = [
+        request.contextExcerpt
+          ? `Cena atual:\n"""\n${request.contextExcerpt.slice(-1800)}\n"""`
+          : "",
+        `Pedido do autor: ${request.prompt || "Sugira falas ou reviravoltas coerentes com os personagens envolvidos."}`,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+    } else if (request.action === "session_extract") {
+      jsonMode = true;
+      userPrompt = [
+        "Analise as notas de sessão abaixo e extraia NPCs, locais, casas, itens ou promessas/ganchos abertos.",
+        `Notas:\n"""\n${(request.contextExcerpt || request.prompt).slice(0, 6000)}\n"""`,
+        "Retorne EXATAMENTE um JSON neste formato:",
+        `{`,
+        `  "proposals": [`,
+        `    {`,
+        `      "name": "nome da entidade ou texto curto da promessa",`,
+        `      "suggestedType": "personagem | local | casa | item | evento",`,
+        `      "action": "create_entity | update_entity | add_promise",`,
+        `      "reason": "motivo curto",`,
+        `      "excerpt": "resumo do que aconteceu com isso na sessão"`,
+        `    }`,
+        `  ]`,
+        `}`,
+      ].join("\n");
+    }
+
+    const generated = await this.aiProvider.generateText(config, {
+      systemPrompt: systemBase,
+      userPrompt,
+      temperature: jsonMode ? 0.5 : 0.75,
+      jsonMode,
+    });
+
+    if (request.action === "improv_place") {
+      const parsed = extractJsonObjectSafe<Partial<AiImprovPlaceSuggestion>>(generated.text);
+      if (parsed?.placeName) {
+        const improvPlace: AiImprovPlaceSuggestion = {
+          placeName: String(parsed.placeName).trim(),
+          climate: String(parsed.climate ?? "").trim(),
+          secret: String(parsed.secret ?? "").trim(),
+          npcName: String(parsed.npcName ?? "Morador local").trim(),
+          npcRole: String(parsed.npcRole ?? "Figurante").trim(),
+          npcSummary: String(parsed.npcSummary ?? "").trim(),
+        };
+        const formatted = [
+          `Local: ${improvPlace.placeName}`,
+          `Clima: ${improvPlace.climate}`,
+          `Segredo: ${improvPlace.secret}`,
+          `NPC: ${improvPlace.npcName} (${improvPlace.npcRole}) — ${improvPlace.npcSummary}`,
+        ].join("\n");
+        return {
+          suggestionText: formatted,
+          provider: generated.provider,
+          model: generated.model,
+          improvPlace,
+        };
+      }
+    }
+
+    if (request.action === "session_extract") {
+      const parsed = extractJsonObjectSafe<{
+        proposals?: Array<{
+          name?: string;
+          suggestedType?: string;
+          action?: string;
+          reason?: string;
+          excerpt?: string;
+        }>;
+      }>(generated.text);
+
+      if (Array.isArray(parsed?.proposals)) {
+        const byLowerName = new Map(entities.map((e) => [e.name.trim().toLowerCase(), e]));
+        const extractedProposals: SessionExtractionProposal[] = parsed.proposals
+          .filter((p) => typeof p.name === "string" && p.name.trim())
+          .map((p) => {
+            const cleanName = String(p.name).trim();
+            const existing = byLowerName.get(cleanName.toLowerCase()) ?? null;
+            const action =
+              p.action === "add_promise"
+                ? "add_promise"
+                : existing
+                  ? "update_entity"
+                  : p.action === "update_entity" && existing
+                    ? "update_entity"
+                    : "create_entity";
+            return {
+              id: crypto.randomUUID(),
+              name: cleanName,
+              suggestedType: existing
+                ? existing.type
+                : normalizeEntityType(p.suggestedType),
+              action,
+              reason: String(p.reason ?? "Extraído das notas pela IA.").trim(),
+              excerpt: String(p.excerpt ?? cleanName).trim(),
+              existingEntityId: existing?.id ?? null,
+            };
+          });
+
+        return {
+          suggestionText: `${extractedProposals.length} item(ns) extraído(s) pela IA para revisão.`,
+          provider: generated.provider,
+          model: generated.model,
+          extractedProposals,
+        };
+      }
+    }
+
+    return {
+      suggestionText: generated.text,
+      provider: generated.provider,
+      model: generated.model,
+    };
   }
 }
 

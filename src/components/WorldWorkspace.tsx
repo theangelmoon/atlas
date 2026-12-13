@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { ArrowLeft, Check, Compass, Database, Download, FolderSync, ImagePlus, Layers, Sparkles } from "lucide-react";
+import { ArrowLeft, Check, Compass, Cpu, Database, Download, FolderSync, ImagePlus, Layers, Sparkles } from "lucide-react";
 import {
   COVER_PRESETS,
   WORLD_KIND_LABELS,
@@ -10,6 +10,8 @@ import {
   type WorldSummary,
   type WorldTabId,
 } from "../types";
+import { AiConfigModal } from "./AiConfigModal";
+import { AiImprovModal } from "./AiImprovModal";
 import { AtlasLogo } from "./AtlasLogo";
 import { BackupAndExportModal } from "./BackupAndExportModal";
 import { compressCoverImage } from "./CreateWorldModal";
@@ -72,6 +74,8 @@ export function WorldWorkspace({
   const [captureRefreshToken, setCaptureRefreshToken] = useState(0);
   const [selectedWritingDocId, setSelectedWritingDocId] = useState<string | null>(null);
   const [backupModalMode, setBackupModalMode] = useState<"export" | "backup" | null>(null);
+  const [showAiImprovModal, setShowAiImprovModal] = useState(false);
+  const [showAiConfigModal, setShowAiConfigModal] = useState(false);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -198,6 +202,22 @@ export function WorldWorkspace({
 
             <div className="workspace-title-right">
               <ThemeSlider value={themeLevel} onChange={onThemeChange} />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowAiImprovModal(true)}
+                title="Gerar lugar, NPC ou ideia coerente com o mundo usando IA"
+              >
+                <Sparkles size={15} /> IA
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowAiConfigModal(true)}
+                title="Configurar provedor e chave da IA"
+              >
+                <Cpu size={15} />
+              </button>
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -389,11 +409,12 @@ export function WorldWorkspace({
                 </div>
 
                 <div className="stage-callout">
-                  <strong className="accent-link-text">Etapa 10 concluída:</strong> a aba{" "}
-                  <strong>Escrita</strong> estilo máquina de escrever (com formatação, painel de
-                  atalhos, modo foco, histórico de versões, emoções e exportação PDF/Word) e as abas
-                  de <strong>Teatro</strong> e <strong>Livro</strong> já estão prontas. Na{" "}
-                  <strong>Etapa 11</strong>, chega a <strong>IA de texto integrada ao mundo</strong>!
+                  <strong className="accent-link-text">Etapa 11 concluída:</strong> a{" "}
+                  <strong>IA de texto integrada ao mundo</strong> (com provedor trocável: Ollama
+                  local, Gemini ou OpenAI) já gera lugares e NPCs em duas palavras, ajuda no{" "}
+                  <strong>Radar</strong>, sugere trechos e falas na <strong>Escrita</strong> e
+                  extrai notas de <strong>Sessões</strong>. Na <strong>Etapa 12</strong>, chegam{" "}
+                  <strong>Itens</strong> e <strong>Linha do tempo</strong>!
                 </div>
               </section>
             </div>
@@ -540,6 +561,22 @@ export function WorldWorkspace({
           }}
         />
       )}
+
+      {showAiImprovModal && (
+        <AiImprovModal
+          worldId={world.id}
+          onClose={() => setShowAiImprovModal(false)}
+          onOpenAiConfig={() => {
+            setShowAiImprovModal(false);
+            setShowAiConfigModal(true);
+          }}
+          onSavedImprov={() => {
+            setEntityCount((n) => n + 2);
+          }}
+        />
+      )}
+
+      {showAiConfigModal && <AiConfigModal onClose={() => setShowAiConfigModal(false)} />}
     </div>
   );
 }

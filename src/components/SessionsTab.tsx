@@ -29,6 +29,7 @@ import {
   listSessions,
   restoreEntity,
   restoreSession,
+  runAiAssist,
   updateQuickCapture,
   updateSession,
 } from "../api/worlds";
@@ -120,6 +121,7 @@ export function SessionsTab({
   const [showExtractModal, setShowExtractModal] = useState(false);
   const [extractSourceText, setExtractSourceText] = useState("");
   const [proposals, setProposals] = useState<EditableProposal[]>([]);
+  const [extractingWithAi, setExtractingWithAi] = useState(false);
   const [applyingProposals, setApplyingProposals] = useState(false);
 
   // Entity drawer + confirmation + undo
@@ -384,6 +386,35 @@ export function SessionsTab({
         entityType: p.suggestedType,
       }))
     );
+  }
+
+  async function handleExtractWithAi() {
+    if (!extractSourceText.trim()) return;
+    try {
+      setExtractingWithAi(true);
+      setError(null);
+      const res = await runAiAssist(worldId, {
+        action: "session_extract",
+        prompt: "Extrair NPCs, locais e promessas",
+        contextExcerpt: extractSourceText,
+      });
+      if (res.extractedProposals && res.extractedProposals.length > 0) {
+        setProposals(
+          res.extractedProposals.map((p) => ({
+            ...p,
+            selected: true,
+            entityType: p.suggestedType,
+          }))
+        );
+        flashNotice(`IA detectou ${res.extractedProposals.length} item(ns) para sua revisão.`);
+      } else {
+        flashNotice("A IA não identificou novos itens além do texto.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao extrair com IA.");
+    } finally {
+      setExtractingWithAi(false);
+    }
   }
 
   async function handleConfirmApplyProposals() {
@@ -941,6 +972,18 @@ export function SessionsTab({
                   placeholder={`Ex.:\nNPC: Elara — taverneira desconfiada em [[Porto Cinza]]\nLocal: Beco da Neblina — atalho secreto\nPromessa: Trazer provas contra o conselheiro até sexta`}
                 />
               </label>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+                <button
+                  type="button"
+                  className="ghost-button gm-mini-btn"
+                  disabled={extractingWithAi || !extractSourceText.trim()}
+                  onClick={() => void handleExtractWithAi()}
+                >
+                  <Sparkles size={14} />{" "}
+                  {extractingWithAi ? "Analisando com IA..." : "Analisar texto livre com IA"}
+                </button>
+              </div>
 
               <div style={{ marginTop: 14 }}>
                 <span className="field-label">

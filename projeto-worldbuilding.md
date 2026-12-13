@@ -320,7 +320,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - [x] Etapa 8
 - [x] Etapa 9
 - [x] Etapa 10
-- [ ] Etapa 11
+- [x] Etapa 11
 - [ ] Etapa 12
 - [ ] Etapa 13
 
@@ -386,6 +386,12 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
   - **Marcação de emoções** independente das demais formatações, com as 7 emoções iniciais (Alegria, Tristeza, Raiva, Medo, Surpresa, Nojo e Amor), criação/edição/exclusão sem apagar texto, barra junto à seleção, atalhos numéricos, legenda, filtro de trechos por emoção e resumo emocional por cena.
   - **Teatro e Livro completos:** roteiro teatral (Personagem, Fala, Rubrica), aba **Estrutura** (Atos e Cenas) e **Cenários** (planta do palco/locais); aba **Capítulos** reordenável por arrasto ou setas no Livro.
   - Exportação formatada para **PDF** (`pdfkit`) e **Word (`.docx`)** (`docx`) em `server/documentExport.ts`, com escolha de escopo (texto atual ou completo), inclusão opcional das marcações de emoção, numeração de páginas, formatação de roteiro e quebra de página por capítulo.
+
+- **Etapa 11 (IA de texto integrada ao mundo):**
+  - Camada única e trocável em `shared/ai.ts` e `server/aiProvider.ts` (`StandardAiTextProvider` / `AiTextProvider`), suportando **Ollama (local no computador sem chave)**, **Google Gemini**, **OpenAI (ChatGPT)** e provedores compatíveis.
+  - Chaves de API guardadas apenas localmente no arquivo `atlas-ai-config.json` dentro de `mundos/` (ignorado pelo Git) e retornadas mascaradas na interface (`AiConfigModal.tsx`).
+  - Todo pedido injeta automaticamente o contexto atual do projeto (`buildWorldContextSummary`: entidades, relações, história das fichas e situação do Escudo) para não contradizer o universo.
+  - Integrada como sugestão (nunca alterando nada sem confirmação) em quatro pontos: **Improvisar lugar + clima + segredo + NPC em duas palavras** (`AiImprovModal.tsx`, também no **Escudo do Mestre**), **Radar** (*Sugerir com IA*), **Sessões** (*Analisar texto livre com IA* antes de confirmar) e **Escrita** (*Continuar trecho*, *Sugerir falas* ou pedido livre com botão *Inserir no cursor*).
 
 ## 14. Fase 2: Atlas Web e mesas online
 

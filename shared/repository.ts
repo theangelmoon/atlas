@@ -1,4 +1,10 @@
 import type {
+  AiAssistRequest,
+  AiAssistResponse,
+  AiConfigView,
+  UpdateAiConfigInput,
+} from "./ai.js";
+import type {
   BackupConfig,
   BackupOverview,
   BackupSnapshotEntry,
@@ -239,4 +245,9 @@ export interface WorldRepository {
       includeEmotions: boolean;
     }
   ): Promise<{ fileName: string; mimeType: string; content: string | Buffer }>;
+
+  // IA de texto integrada ao mundo (provedor trocável)
+  getAiConfig(): Promise<AiConfigView>;
+  updateAiConfig(input: UpdateAiConfigInput): Promise<AiConfigView>;
+  runAiAssist(worldId: string, request: AiAssistRequest): Promise<AiAssistResponse>;
 }

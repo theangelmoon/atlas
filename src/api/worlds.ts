@@ -1,4 +1,10 @@
 import type {
+  AiAssistRequest,
+  AiAssistResponse,
+  AiConfigView,
+  UpdateAiConfigInput,
+} from "../../shared/ai";
+import type {
   BackupConfig,
   BackupOverview,
   BackupSnapshotEntry,
@@ -668,4 +674,25 @@ export function getWritingExportUrl(
     params.set("documentId", options.documentId);
   }
   return `/api/worlds/${encodeURIComponent(worldId)}/writing/export?${params.toString()}`;
+}
+
+export function getAiConfig(): Promise<AiConfigView> {
+  return request("/api/ai/config");
+}
+
+export function updateAiConfig(input: UpdateAiConfigInput): Promise<AiConfigView> {
+  return request("/api/ai/config", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function runAiAssist(
+  worldId: string,
+  payload: AiAssistRequest
+): Promise<AiAssistResponse> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/ai/assist`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }

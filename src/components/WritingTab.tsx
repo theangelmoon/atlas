@@ -56,6 +56,7 @@ import {
   restoreEntity,
   restoreWritingDocument,
   restoreWritingVersion,
+  runAiAssist,
   updateEmotion,
   updateWritingDocument,
 } from "../api/worlds";
@@ -182,6 +183,12 @@ export function WritingTab({
   const [exportFormat, setExportFormat] = useState<DocumentExportFormat>("pdf");
   const [exportScope, setExportScope] = useState<DocumentExportScope>("all");
   const [exportIncludeEmotions, setExportIncludeEmotions] = useState(isTeatro);
+
+  // Assistente de IA dentro do editor (sempre como sugestão)
+  const [showAiPanel, setShowAiPanel] = useState(false);
+  const [aiPromptInput, setAiPromptInput] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiSuggestionText, setAiSuggestionText] = useState("");
 
   const [openEntityId, setOpenEntityId] = useState<string | null>(null);
   const [confirmDeleteDoc, setConfirmDeleteDoc] = useState<WritingDocument | null>(null);
@@ -1579,6 +1586,14 @@ export function WritingTab({
                   </button>
                   <button
                     type="button"
+                    className={`tw-tool-btn ${showAiPanel ? "is-active" : ""}`}
+                    onClick={() => setShowAiPanel((v) => !v)}
+                    title="Pedir sugestão à IA (nunca insere texto sozinha)"
+                  >
+                    <Sparkles size={14} /> IA
+                  </button>
+                  <button
+                    type="button"
                     className="tw-tool-btn"
                     onClick={() => void openVersionsForActiveDoc()}
                     title="Histórico de versões e rascunhos"
@@ -1605,6 +1620,124 @@ export function WritingTab({
               </div>
 
               {/* Faixa opcional de Emoções */}
+              {showAiPanel && (
+                <div className="tw-ai-panel">
+                  <div className="tw-ai-panel-top">
+                    <span className="emotions-label">
+                      <Sparkles size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />
+                      Sugestão da IA (lê as entidades do mundo — nunca altera seu texto sem você clicar):
+                    </span>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="ghost-button gm-mini-btn"
+                        disabled={aiLoading}
+                        onClick={async () => {
+                          try {
+                            setAiLoading(true);
+                            setError(null);
+                            const res = await runAiAssist(worldId, {
+                              action: "writing_continue",
+                              prompt: "Continue este trecho naturalmente no mesmo tom e estilo.",
+                              contextExcerpt: activeDoc.plainText,
+                            });
+                            setAiSuggestionText(res.suggestionText);
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : "Erro ao chamar IA.");
+                          } finally {
+                            setAiLoading(false);
+                          }
+                        }}
+                      >
+                        Continuar trecho
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost-button gm-mini-btn"
+                        disabled={aiLoading}
+                        onClick={async () => {
+                          try {
+                            setAiLoading(true);
+                            setError(null);
+                            const res = await runAiAssist(worldId, {
+                              action: "writing_dialogue",
+                              prompt:
+                                "Sugira falas ou ideias de cena coerentes com os personagens deste mundo.",
+                              contextExcerpt: activeDoc.plainText,
+                            });
+                            setAiSuggestionText(res.suggestionText);
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : "Erro ao chamar IA.");
+                          } finally {
+                            setAiLoading(false);
+                          }
+                        }}
+                      >
+                        Sugerir falas / cena
+                      </button>
+                    </div>
+                  </div>
+
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!aiPromptInput.trim()) return;
+                      try {
+                        setAiLoading(true);
+                        setError(null);
+                        const res = await runAiAssist(worldId, {
+                          action: "writing_dialogue",
+                          prompt: aiPromptInput.trim(),
+                          contextExcerpt: activeDoc.plainText,
+                        });
+                        setAiSuggestionText(res.suggestionText);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : "Erro ao chamar IA.");
+                      } finally {
+                        setAiLoading(false);
+                      }
+                    }}
+                    style={{ display: "flex", gap: 6 }}
+                  >
+                    <input
+                      className="text-input"
+                      value={aiPromptInput}
+                      onChange={(e) => setAiPromptInput(e.target.value)}
+                      placeholder="Ou peça algo específico (ex.: sugira falas de tensão para o vilão)..."
+                    />
+                    <button type="submit" className="primary-button gm-mini-btn" disabled={aiLoading}>
+                      {aiLoading ? "Gerando..." : "Pedir"}
+                    </button>
+                  </form>
+
+                  {aiSuggestionText && (
+                    <div className="tw-ai-suggestion-box">
+                      <pre className="ai-suggestion-pre">{aiSuggestionText}</pre>
+                      <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                        <button
+                          type="button"
+                          className="ghost-button gm-mini-btn"
+                          onClick={() => setAiSuggestionText("")}
+                        >
+                          Descartar
+                        </button>
+                        <button
+                          type="button"
+                          className="primary-button gm-mini-btn"
+                          onClick={() => {
+                            editor?.chain().focus().insertContent(`\n${aiSuggestionText}`).run();
+                            setAiSuggestionText("");
+                            flashNotice("Sugestão inserida no texto.");
+                          }}
+                        >
+                          <Check size={13} /> Inserir no cursor
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {showEmotionsTool && (
                 <div className="emotions-bar">
                   <div className="emotions-bar-left">

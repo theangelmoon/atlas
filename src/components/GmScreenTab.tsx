@@ -72,6 +72,7 @@ import {
   type WorldEntity,
   type WorldMap,
 } from "../types";
+import { AiImprovModal } from "./AiImprovModal";
 import { CircularCrest } from "./CircularCrest";
 import { DiceRollerPanel } from "./DiceRollerPanel";
 import { EntityDetailDrawer } from "./EntityDetailDrawer";
@@ -131,6 +132,7 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
   const [openEntityId, setOpenEntityId] = useState<string | null>(null);
   const [openSheetId, setOpenSheetId] = useState<string | null>(null);
   const [showLocationMapModal, setShowLocationMapModal] = useState(false);
+  const [showAiImprovModal, setShowAiImprovModal] = useState(false);
   const [showQuickSearch, setShowQuickSearch] = useState(false);
   const [showQuickCreatureModal, setShowQuickCreatureModal] = useState(false);
   const [editingCreature, setEditingCreature] = useState<QuickCreature | null>(null);
@@ -1695,6 +1697,14 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
             <button
               type="button"
               className="ghost-button gm-mini-btn"
+              onClick={() => setShowAiImprovModal(true)}
+              title="Gerar lugar, clima, segredo e NPC coerentes com o mundo"
+            >
+              <Sparkles size={14} /> Improvisar IA
+            </button>
+            <button
+              type="button"
+              className="ghost-button gm-mini-btn"
               onClick={() => setShowLocationMapModal(true)}
             >
               <MapIcon size={14} /> Trocar / Mapa
@@ -1943,6 +1953,19 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
           currentLocationIds={gmState.locationEntityIds}
           onSelectEntityLocation={handleSelectRootOrJumpLocation}
           onClose={() => setShowLocationMapModal(false)}
+        />
+      )}
+
+      {showAiImprovModal && (
+        <AiImprovModal
+          worldId={worldId}
+          onClose={() => setShowAiImprovModal(false)}
+          onSavedImprov={async ({ placeId }) => {
+            await loadAll();
+            if (placeId) {
+              await handleSelectRootOrJumpLocation(placeId);
+            }
+          }}
         />
       )}
 

@@ -937,6 +937,40 @@ export async function createAtlasServer(repositoryOrDir?: WorldRepository | stri
     }
   });
 
+  // IA de texto integrada ao mundo
+  app.get("/api/ai/config", async (_req, res) => {
+    try {
+      const config = await repo.getAiConfig();
+      res.json(config);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao carregar configuração da IA.",
+      });
+    }
+  });
+
+  app.patch("/api/ai/config", async (req, res) => {
+    try {
+      const updated = await repo.updateAiConfig(req.body ?? {});
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao salvar configuração da IA.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/ai/assist", async (req, res) => {
+    try {
+      const result = await repo.runAiAssist(req.params.id, req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao gerar sugestão com a IA.",
+      });
+    }
+  });
+
   if (isProduction) {
     const distDir = path.resolve(process.cwd(), "dist");
     app.use(express.static(distDir));

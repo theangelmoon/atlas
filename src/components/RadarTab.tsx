@@ -23,6 +23,7 @@ import {
   listSheets,
   restoreEntity,
   restoreRadarAlert,
+  runAiAssist,
   updateEntity,
 } from "../api/worlds";
 import {
@@ -77,9 +78,10 @@ export function RadarTab({
   const [searchQuery, setSearchQuery] = useState("");
   const [showDismissed, setShowDismissed] = useState(false);
 
-  // Inline quick-fix edit state
+  // Inline quick-fix edit & AI suggestion state
   const [editingFixKey, setEditingFixKey] = useState<string | null>(null);
   const [editingFixText, setEditingFixText] = useState("");
+  const [aiNoteByAlert, setAiNoteByAlert] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   // Drawers inside Radar
@@ -243,6 +245,30 @@ export function RadarTab({
       flashNotice("Alerta restaurado.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao restaurar alerta.");
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleAskAiForAlert(alert: RadarAlert) {
+    try {
+      setBusyKey(alert.key);
+      setError(null);
+      const res = await runAiAssist(worldId, {
+        action: "radar_suggestion",
+        prompt: alert.title,
+        contextExcerpt: alert.description,
+        targetName: alert.targetName,
+      });
+      if (alert.quickFix) {
+        setEditingFixKey(alert.key);
+        setEditingFixText(res.suggestionText);
+      } else {
+        setAiNoteByAlert((prev) => ({ ...prev, [alert.key]: res.suggestionText }));
+      }
+      flashNotice(`Sugestão gerada (${res.model}).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao pedir sugestão à IA.");
     } finally {
       setBusyKey(null);
     }
@@ -437,7 +463,7 @@ export function RadarTab({
                     <Lightbulb size={14} className="accent-icon" />
                     <span>Sugestão do Radar</span>
                   </div>
-                  <p>{alert.suggestion}</p>
+                  <p>{aiNoteByAlert[alert.key] ?? alert.suggestion}</p>
 
                   {isEditingThisFix && alert.quickFix && (
                     <div className="radar-edit-fix-box">
@@ -493,6 +519,18 @@ export function RadarTab({
                         <Edit3 size={13} /> Editar antes de salvar
                       </button>
                     </>
+                  )}
+
+                  {!showDismissed && (
+                    <button
+                      type="button"
+                      className="ghost-button gm-mini-btn"
+                      disabled={isBusy}
+                      onClick={() => void handleAskAiForAlert(alert)}
+                      title="Gerar sugestão coerente com o mundo usando a IA configurada"
+                    >
+                      <Sparkles size={13} /> {isBusy ? "Gerando..." : "Sugerir com IA"}
+                    </button>
                   )}
 
                   {alert.targetKind === "entity" && alert.targetId && (
