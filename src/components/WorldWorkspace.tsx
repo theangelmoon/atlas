@@ -17,6 +17,7 @@ import { EntitiesDirectory } from "./EntitiesDirectory";
 import { EntityCollectionTab } from "./EntityCollectionTab";
 import { GmScreenTab } from "./GmScreenTab";
 import { MapTab } from "./MapTab";
+import { RadarTab } from "./RadarTab";
 import { SheetsTab } from "./SheetsTab";
 import { ThemeSlider } from "./ThemeSlider";
 import type { ThemeStep } from "../theme";
@@ -363,10 +364,10 @@ export function WorldWorkspace({
                 </div>
 
                 <div className="stage-callout">
-                  <strong className="accent-link-text">Etapa 6 concluída:</strong> o{" "}
-                  <strong>Escudo do Mestre</strong> já está pronto com localização em tempo real,
-                  atalhos de personagens com PV sincronizado, fichas rápidas de monstros, iniciativa e
-                  modo narração. Na <strong>Etapa 7</strong>, chega a aba <strong>Radar</strong>!
+                  <strong className="accent-link-text">Etapa 7 concluída:</strong> a aba{" "}
+                  <strong>Radar</strong> já analisa locais, casas, personagens, relações, mapa e
+                  fichas para apontar o que aprofundar com sugestões aplicáveis e descartáveis. Na{" "}
+                  <strong>Etapa 8</strong>, chega a aba <strong>Sessões</strong> e captura rápida!
                 </div>
               </section>
             </div>
@@ -429,6 +430,13 @@ export function WorldWorkspace({
           <SheetsTab worldId={world.id} onEntitiesCountChange={setEntityCount} />
         ) : activeTab === "escudo" ? (
           <GmScreenTab worldId={world.id} onEntitiesCountChange={setEntityCount} />
+        ) : activeTab === "radar" ? (
+          <RadarTab
+            worldId={world.id}
+            worldKind={world.kind}
+            onEntitiesCountChange={setEntityCount}
+            onNavigateTab={(tabId) => setActiveTab(tabId)}
+          />
         ) : activeTab === "dados" ? (
           <section className="panel-card">
             <div style={{ marginBottom: 18 }}>

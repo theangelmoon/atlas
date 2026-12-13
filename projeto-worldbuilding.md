@@ -316,7 +316,7 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - [x] Etapa 4
 - [x] Etapa 5
 - [x] Etapa 6
-- [ ] Etapa 7
+- [x] Etapa 7
 - [ ] Etapa 8
 - [ ] Etapa 9
 - [ ] Etapa 10
@@ -363,6 +363,11 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
   - **Atalhos de personagens** vinculados diretamente às fichas reais (`character_sheets`): alteração direta de PV (`-5 / -1 / +1 / +5` ou número) e CA já atualiza a ficha verdadeira; condições rápidas e abertura da ficha completa em modal sem sair do Escudo.
   - **Fichas rápidas (monstros e figurantes)** com modelos prontos (*Criatura pequena*, *Criatura média*, *Chefe*), modelos customizáveis salvos pelo mestre, duplicação com numeração automática (`Goblin 1..4` com PV independente), rolagem de ataque + dano em 1 clique e botão para **Salvar no mundo** como entidade permanente.
   - Ferramentas integradas no mesmo painel (**Rolador de dados**, **Rastreador de iniciativa** com turnos e rodadas, **Notas rápidas** com links `[[Nome]]` e atalho **`Ctrl+K`** de busca rápida), organização/redimensionamento dos painéis salvo automaticamente, **Modo narração** e **Desfazer** com confirmação apenas em ações destrutivas.
+
+- **Etapa 7 (Aba Radar — regras simples):**
+  - Motor de análise independente em `shared/radar.ts` que lê entidades, relações, mapas/marcadores e fichas (inclusive a aba interna História/Aparência) para calcular o índice de profundidade do mundo e apontar lacunas (locais sem clima/descrição, casas sem rivais/lema/objetivo, personagens sem aparência/motivação ou isolados, fichas sem vínculo e pinos sem entidade).
+  - Alertas descartados persistidos no SQLite (`radar_dismissed_alerts`) com UUID e datas, podendo ser restaurados na visão **Descartados** ou via **Desfazer**.
+  - Cada alerta traz uma sugestão prática que pode ser **aceita em 1 clique**, **editada antes de salvar** ou usada para abrir o painel lateral da entidade/ficha sem sair do Radar (a geração de sugestões por IA será plugada na Etapa 11).
 
 ## 14. Fase 2: Atlas Web e mesas online
 

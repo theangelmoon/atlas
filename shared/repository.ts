@@ -6,6 +6,7 @@ import type {
   QuickCreatureTemplate,
   UpdateGmScreenInput,
 } from "./gmScreen.js";
+import type { RadarAnalysisResult } from "./radar.js";
 import type {
   CharacterSheet,
   DeletedSheetSnapshot,
@@ -126,4 +127,9 @@ export interface WorldRepository {
     worldId: string,
     input: PromoteQuickCreatureInput
   ): Promise<PromoteQuickCreatureResult>;
+
+  // Radar de profundidade
+  getRadarReport(worldId: string): Promise<RadarAnalysisResult>;
+  dismissRadarAlert(worldId: string, alertKey: string): Promise<RadarAnalysisResult>;
+  restoreRadarAlert(worldId: string, alertKey: string): Promise<RadarAnalysisResult>;
 }

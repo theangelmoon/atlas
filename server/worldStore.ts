@@ -29,6 +29,7 @@ import {
   type QuickSaveAttr,
   type UpdateGmScreenInput,
 } from "../shared/gmScreen.js";
+import { analyzeWorldRadar, type RadarAnalysisResult } from "../shared/radar.js";
 import {
   createDnd5eTemplate,
   getBuiltInSheetTemplates,
@@ -408,6 +409,13 @@ function initAndMigrateSchema(db: DatabaseSync): void {
       attributes_json TEXT NOT NULL DEFAULT '{}',
       attacks_json TEXT NOT NULL DEFAULT '[]',
       notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS radar_dismissed_alerts (
+      id TEXT PRIMARY KEY,
+      alert_key TEXT NOT NULL UNIQUE,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -2538,5 +2546,92 @@ export class SqliteWorldRepository implements WorldRepository {
         gmScreen: ensureGmScreenState(db, worldId),
       };
     });
+  }
+
+  async getRadarReport(worldId: string): Promise<RadarAnalysisResult> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const [world, entities, relations, maps, sheets] = await Promise.all([
+      this.getWorld(worldId),
+      this.listEntities(worldId),
+      this.listRelations(worldId),
+      this.listMaps(worldId),
+      this.listSheets(worldId),
+    ]);
+
+    if (!world) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    const dismissedKeys = withWorldDb(filePath, (db) => {
+      const rows = db
+        .prepare(`SELECT alert_key FROM radar_dismissed_alerts ORDER BY created_at DESC`)
+        .all() as Array<{ alert_key: string }>;
+      return rows.map((r) => r.alert_key);
+    });
+
+    return analyzeWorldRadar({
+      worldKind: world.kind,
+      entities,
+      relations,
+      maps,
+      sheets,
+      dismissedKeys,
+    });
+  }
+
+  async dismissRadarAlert(worldId: string, alertKey: string): Promise<RadarAnalysisResult> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+    const cleanKey = alertKey.trim();
+    if (!cleanKey) {
+      throw new Error("Chave do alerta inválida.");
+    }
+
+    withWorldDb(filePath, (db) => {
+      const now = new Date().toISOString();
+      const existing = db
+        .prepare(`SELECT id FROM radar_dismissed_alerts WHERE alert_key = ?`)
+        .get(cleanKey) as { id: string } | undefined;
+      if (existing) {
+        db.prepare(`UPDATE radar_dismissed_alerts SET updated_at = ? WHERE id = ?`).run(
+          now,
+          existing.id
+        );
+      } else {
+        db.prepare(
+          `INSERT INTO radar_dismissed_alerts (id, alert_key, created_at, updated_at)
+           VALUES (?, ?, ?, ?)`
+        ).run(crypto.randomUUID(), cleanKey, now, now);
+      }
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+    });
+
+    return this.getRadarReport(worldId);
+  }
+
+  async restoreRadarAlert(worldId: string, alertKey: string): Promise<RadarAnalysisResult> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+    const cleanKey = alertKey.trim();
+    if (!cleanKey) {
+      throw new Error("Chave do alerta inválida.");
+    }
+
+    withWorldDb(filePath, (db) => {
+      db.prepare(`DELETE FROM radar_dismissed_alerts WHERE alert_key = ?`).run(cleanKey);
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(
+        new Date().toISOString()
+      );
+    });
+
+    return this.getRadarReport(worldId);
   }
 }

@@ -506,6 +506,42 @@ export async function createAtlasServer(repositoryOrDir?: WorldRepository | stri
     }
   });
 
+  // Radar de profundidade
+  app.get("/api/worlds/:id/radar", async (req, res) => {
+    try {
+      const report = await repo.getRadarReport(req.params.id);
+      res.json(report);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao analisar o Radar do mundo.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/radar/dismiss", async (req, res) => {
+    try {
+      const alertKey = String(req.body?.alertKey ?? "");
+      const report = await repo.dismissRadarAlert(req.params.id, alertKey);
+      res.json(report);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao descartar alerta do Radar.",
+      });
+    }
+  });
+
+  app.post("/api/worlds/:id/radar/restore", async (req, res) => {
+    try {
+      const alertKey = String(req.body?.alertKey ?? "");
+      const report = await repo.restoreRadarAlert(req.params.id, alertKey);
+      res.json(report);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao restaurar alerta do Radar.",
+      });
+    }
+  });
+
   if (isProduction) {
     const distDir = path.resolve(process.cwd(), "dist");
     app.use(express.static(distDir));

@@ -6,6 +6,7 @@ import type {
   QuickCreatureTemplate,
   UpdateGmScreenInput,
 } from "../../shared/gmScreen";
+import type { RadarAnalysisResult } from "../../shared/radar";
 import type {
   CreateSheetInput,
   CreateSheetTemplateInput,
@@ -355,5 +356,29 @@ export function promoteQuickCreatureToEntity(
   return request(`/api/worlds/${encodeURIComponent(worldId)}/gm-screen/promote-creature`, {
     method: "POST",
     body: JSON.stringify(input),
+  });
+}
+
+export function getRadarReport(worldId: string): Promise<RadarAnalysisResult> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/radar`);
+}
+
+export function dismissRadarAlert(
+  worldId: string,
+  alertKey: string
+): Promise<RadarAnalysisResult> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/radar/dismiss`, {
+    method: "POST",
+    body: JSON.stringify({ alertKey }),
+  });
+}
+
+export function restoreRadarAlert(
+  worldId: string,
+  alertKey: string
+): Promise<RadarAnalysisResult> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/radar/restore`, {
+    method: "POST",
+    body: JSON.stringify({ alertKey }),
   });
 }
