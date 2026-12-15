@@ -1,7 +1,7 @@
 import type { GmScreenState } from "./gmScreen.js";
 import type { CharacterSheet } from "./sheets.js";
 import type { QuickCaptureNote, SessionLog } from "./sessions.js";
-import type { EmotionTag, WritingDocument } from "./writing.js";
+import type { EmotionTag, EscaletaScene, WritingDocument } from "./writing.js";
 import {
   ENTITY_TYPE_LABELS,
   RELATION_KIND_INFO,
@@ -69,6 +69,7 @@ export interface WorldExportBundle {
   writingDocuments?: WritingDocument[];
   emotionTags?: EmotionTag[];
   structureDocIds?: string[];
+  escaletaScenes?: EscaletaScene[];
 }
 
 const ENTITY_EXPORT_ORDER: EntityType[] = ["local", "casa", "personagem", "item", "evento"];

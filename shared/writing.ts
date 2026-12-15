@@ -379,3 +379,11 @@ function collectNodeTextWithMarks(node: WritingJsonNode, includeEmotions: boolea
   if (!Array.isArray(node.content)) return "";
   return node.content.map((c) => collectNodeTextWithMarks(c, includeEmotions)).join("");
 }
+
+export interface EscaletaScene {
+  id: string;
+  title: string;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}

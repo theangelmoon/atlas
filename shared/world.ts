@@ -8,78 +8,71 @@ export type CoverPreset =
   | "carmesim"
   | "crepusculo";
 
+export type WorldTabGroupId = "escrita" | "world_building" | "teatro" | "extras";
+
+export interface WorldTabGroupDefinition {
+  id: WorldTabGroupId;
+  label: string;
+  description: string;
+}
+
+export const WORLD_TAB_GROUPS: WorldTabGroupDefinition[] = [
+  {
+    id: "escrita",
+    label: "Escrita",
+    description: "Texto, estrutura, personagens e linha do tempo.",
+  },
+  {
+    id: "world_building",
+    label: "World Building",
+    description: "Locais e mapas, casas, cenários, itens, fichas, dados, escudo e sessões.",
+  },
+  {
+    id: "teatro",
+    label: "Teatro",
+    description: "Escaleta de cenas e props (objetos de cena).",
+  },
+  {
+    id: "extras",
+    label: "Extras",
+    description: "Notas de apoio e Radar de profundidade.",
+  },
+];
+
 export type WorldTabId =
-  | "mapa"
-  | "casas"
-  | "personagens"
-  | "escudo"
-  | "fichas"
-  | "itens"
-  | "linha_do_tempo"
-  | "radar"
-  | "sessoes"
   | "escrita"
-  | "dados"
   | "estrutura"
+  | "personagens"
+  | "linha_do_tempo"
+  | "locais_mapa"
+  | "casas"
   | "cenarios"
+  | "itens"
+  | "fichas"
+  | "dados"
+  | "escudo"
+  | "sessoes"
+  | "escaleta"
+  | "props"
   | "notas"
-  | "locais_mapa";
+  | "radar";
 
 export interface WorldTabDefinition {
   id: WorldTabId;
   label: string;
   description: string;
+  group: WorldTabGroupId;
   stage: number;
   defaultFor: WorldKind[];
 }
 
 export const WORLD_TABS: WorldTabDefinition[] = [
-  {
-    id: "mapa",
-    label: "Mapa",
-    description: "O mundo explorável, com marcadores ligados a cidades, casas e locais.",
-    stage: 3,
-    defaultFor: ["rpg"],
-  },
-  {
-    id: "casas",
-    label: "Casas e facções",
-    description: "Cartas das casas nobres e grupos, com teia de alianças e rivalidades.",
-    stage: 4,
-    defaultFor: ["rpg"],
-  },
-  {
-    id: "personagens",
-    label: "Personagens",
-    description: "NPCs, figuras importantes, elenco e personagens da história.",
-    stage: 4,
-    defaultFor: ["rpg", "teatro", "livro"],
-  },
-  {
-    id: "escudo",
-    label: "Escudo do Mestre",
-    description: "Painel rápido para usar durante a narração: localização, atalhos, monstros e iniciativa.",
-    stage: 6,
-    defaultFor: ["rpg"],
-  },
-  {
-    id: "fichas",
-    label: "Fichas",
-    description: "Gerenciador de fichas individuais (jogadores e NPCs), com rolador de dados integrado.",
-    stage: 5,
-    defaultFor: ["rpg"],
-  },
-  {
-    id: "dados",
-    label: "Dados",
-    description: "Rolador de dados para a campanha, também acessível rapidamente de outras telas.",
-    stage: 2,
-    defaultFor: ["rpg"],
-  },
+  // Grupo Escrita
   {
     id: "escrita",
     label: "Escrita",
     description: "Editor estilo máquina de escrever para crônicas, roteiro de teatro ou capítulos de livro.",
+    group: "escrita",
     stage: 10,
     defaultFor: ["rpg", "teatro", "livro"],
   },
@@ -87,96 +80,167 @@ export const WORLD_TABS: WorldTabDefinition[] = [
     id: "estrutura",
     label: "Estrutura",
     description: "Organize e ordene os textos da obra em blocos numerados.",
+    group: "escrita",
     stage: 10,
-    defaultFor: ["teatro", "livro"],
+    defaultFor: ["rpg", "teatro", "livro"],
+  },
+  {
+    id: "personagens",
+    label: "Personagens",
+    description: "NPCs, figuras importantes, elenco e personagens da história.",
+    group: "escrita",
+    stage: 4,
+    defaultFor: ["rpg", "teatro", "livro"],
+  },
+  {
+    id: "linha_do_tempo",
+    label: "Linha do tempo",
+    description: "Eventos do passado, cronologia da história e do projeto.",
+    group: "escrita",
+    stage: 12,
+    defaultFor: ["rpg", "teatro", "livro"],
+  },
+
+  // Grupo World Building
+  {
+    id: "locais_mapa",
+    label: "Locais e mapas",
+    description: "Lugares do mundo e mapas exploráveis com marcadores ligados a entidades.",
+    group: "world_building",
+    stage: 3,
+    defaultFor: ["rpg"],
+  },
+  {
+    id: "casas",
+    label: "Casas e facções",
+    description: "Cartas das casas nobres e grupos, com teia de alianças e rivalidades.",
+    group: "world_building",
+    stage: 4,
+    defaultFor: ["rpg"],
   },
   {
     id: "cenarios",
     label: "Cenários",
-    description: "Locais da peça e planta opcional do palco.",
+    description: "Locais e planta opcional de ambientes e palcos.",
+    group: "world_building",
     stage: 10,
-    defaultFor: ["teatro"],
-  },
-  {
-    id: "locais_mapa",
-    label: "Locais e mapa",
-    description: "Lugares do livro, com mapa opcional.",
-    stage: 10,
-    defaultFor: ["livro"],
+    defaultFor: ["rpg"],
   },
   {
     id: "itens",
     label: "Itens",
     description: "Objetos importantes, artefatos e relíquias.",
+    group: "world_building",
     stage: 12,
-    defaultFor: ["rpg", "livro"],
+    defaultFor: ["rpg"],
   },
   {
-    id: "linha_do_tempo",
-    label: "Linha do tempo",
-    description: "Eventos do passado, cronologia da história e da campanha.",
-    stage: 12,
-    defaultFor: ["rpg", "teatro", "livro"],
+    id: "fichas",
+    label: "Fichas",
+    description: "Gerenciador de fichas individuais (jogadores e NPCs), com rolador de dados integrado.",
+    group: "world_building",
+    stage: 5,
+    defaultFor: ["rpg"],
   },
   {
-    id: "radar",
-    label: "Radar",
-    description: "O que aprofundar: aponta lacunas no universo com sugestões.",
-    stage: 7,
-    defaultFor: ["rpg", "teatro", "livro"],
+    id: "dados",
+    label: "Dados",
+    description: "Rolador de dados para o projeto, também acessível rapidamente de outras telas.",
+    group: "world_building",
+    stage: 2,
+    defaultFor: ["rpg"],
+  },
+  {
+    id: "escudo",
+    label: "Escudo do Mestre",
+    description: "Painel rápido para usar durante a narração: localização, atalhos, monstros e iniciativa.",
+    group: "world_building",
+    stage: 6,
+    defaultFor: ["rpg"],
   },
   {
     id: "sessoes",
     label: "Sessões",
     description: "Notas soltas e captura rápida durante o jogo.",
+    group: "world_building",
     stage: 8,
     defaultFor: ["rpg"],
   },
+
+  // Grupo Teatro
+  {
+    id: "escaleta",
+    label: "Escaleta",
+    description: "Lista reordenável de cenas da peça com título e anotações.",
+    group: "teatro",
+    stage: 10,
+    defaultFor: ["teatro"],
+  },
+  {
+    id: "props",
+    label: "Props",
+    description: "Objetos de cena e adereços (usa os mesmos dados de Itens).",
+    group: "teatro",
+    stage: 12,
+    defaultFor: ["teatro"],
+  },
+
+  // Grupo Extras
   {
     id: "notas",
     label: "Notas",
     description: "Pesquisa, ideias soltas e referências do projeto.",
+    group: "extras",
     stage: 10,
-    defaultFor: ["teatro", "livro"],
+    defaultFor: [],
+  },
+  {
+    id: "radar",
+    label: "Radar",
+    description: "O que aprofundar: aponta lacunas no universo com sugestões.",
+    group: "extras",
+    stage: 7,
+    defaultFor: ["rpg"],
   },
 ];
 
 export const DEFAULT_TABS_BY_KIND: Record<WorldKind, WorldTabId[]> = {
   rpg: [
-    "mapa",
-    "casas",
-    "personagens",
-    "escudo",
-    "fichas",
-    "itens",
-    "linha_do_tempo",
-    "radar",
-    "sessoes",
     "escrita",
+    "estrutura",
+    "personagens",
+    "linha_do_tempo",
+    "locais_mapa",
+    "casas",
+    "cenarios",
+    "itens",
+    "fichas",
     "dados",
+    "escudo",
+    "sessoes",
+    "radar",
   ],
   teatro: [
     "escrita",
     "estrutura",
     "personagens",
-    "cenarios",
     "linha_do_tempo",
-    "radar",
-    "notas",
+    "escaleta",
+    "props",
   ],
   livro: [
     "escrita",
     "estrutura",
     "personagens",
-    "locais_mapa",
-    "itens",
     "linha_do_tempo",
-    "radar",
-    "notas",
   ],
 };
 
 const VALID_WORLD_TAB_SET = new Set<string>(WORLD_TABS.map((t) => t.id));
+const LEGACY_TAB_MAP: Record<string, WorldTabId> = {
+  capitulos: "estrutura",
+  mapa: "locais_mapa",
+};
 
 export function normalizeEnabledTabs(rawTabs: unknown, kind: WorldKind): WorldTabId[] {
   if (!Array.isArray(rawTabs)) {
@@ -186,7 +250,7 @@ export function normalizeEnabledTabs(rawTabs: unknown, kind: WorldKind): WorldTa
   const result: WorldTabId[] = [];
   for (const item of rawTabs) {
     if (typeof item !== "string") continue;
-    const mapped = item === "capitulos" ? "estrutura" : item;
+    const mapped = LEGACY_TAB_MAP[item] ?? item;
     if (!VALID_WORLD_TAB_SET.has(mapped)) continue;
     const tabId = mapped as WorldTabId;
     if (!seen.has(tabId)) {
@@ -262,7 +326,7 @@ export const COVER_PRESETS: Record<
 };
 
 export const WORLD_KIND_LABELS: Record<WorldKind, string> = {
-  rpg: "Campanha de RPG",
+  rpg: "World Building",
   teatro: "Peça de teatro",
   livro: "Livro",
 };

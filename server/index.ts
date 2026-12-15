@@ -793,6 +793,29 @@ export async function createAtlasServer(
     }
   });
 
+  app.get("/api/worlds/:id/escaleta", async (req, res) => {
+    try {
+      const scenes = await repo.getEscaleta(req.params.id);
+      res.json({ scenes });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao carregar escaleta.",
+      });
+    }
+  });
+
+  app.put("/api/worlds/:id/escaleta", async (req, res) => {
+    try {
+      const scenes = Array.isArray(req.body?.scenes) ? req.body.scenes : [];
+      const saved = await repo.updateEscaleta(req.params.id, scenes);
+      res.json({ scenes: saved });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao salvar escaleta.",
+      });
+    }
+  });
+
   app.post("/api/worlds/:id/writing", async (req, res) => {
     try {
       const created = await repo.createWritingDocument(req.params.id, req.body ?? {});

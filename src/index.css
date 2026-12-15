@@ -725,8 +725,41 @@ code {
 
 .workspace-tabs {
   display: flex;
-  gap: 6px;
+  align-items: flex-end;
+  gap: 10px;
   overflow-x: auto;
+  padding-top: 2px;
+}
+
+.workspace-tab-overview {
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+}
+
+.workspace-tab-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.workspace-tab-group-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 0 10px;
+  line-height: 1.1;
+}
+
+.workspace-tab-group-items {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .workspace-tab {
@@ -734,12 +767,12 @@ code {
   border: none;
   border-bottom: 2px solid transparent;
   color: var(--text-secondary);
-  padding: 10px 14px;
-  font-size: 0.88rem;
+  padding: 7px 12px 9px;
+  font-size: 0.87rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
 }
 
 .workspace-tab:hover {
@@ -749,6 +782,16 @@ code {
 .workspace-tab.is-active {
   color: var(--accent-text);
   border-bottom-color: var(--accent);
+}
+
+.workspace-tab.is-dragging {
+  opacity: 0.45;
+}
+
+.workspace-tab.is-drag-over {
+  background: var(--accent-soft);
+  border-radius: 6px 6px 0 0;
+  color: var(--accent-text);
 }
 
 .workspace-main {
@@ -803,6 +846,65 @@ code {
   font-size: 0.86rem;
   color: var(--text-secondary);
   line-height: 1.55;
+}
+
+.tabs-groups-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.tabs-group-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 14px 14px;
+  background: var(--bg-elevated);
+}
+
+.tabs-group-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0 0 10px;
+  margin-bottom: 2px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--text-primary);
+}
+
+.tabs-group-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tabs-group-header-left strong {
+  display: block;
+  font-size: 0.96rem;
+}
+
+.tabs-group-desc {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.tabs-group-count {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
 }
 
 .tabs-toggle-grid {
@@ -5960,6 +6062,69 @@ code {
 
 .structure-readall-doc-body p {
   margin: 0 0 0.85em;
+}
+
+.escaleta-root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.escaleta-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.escaleta-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.escaleta-card.is-dragging {
+  opacity: 0.5;
+  border-color: var(--accent);
+}
+
+.escaleta-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.escaleta-card-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.escaleta-drag-handle {
+  color: var(--text-muted);
+  cursor: grab;
+  display: inline-flex;
+  align-items: center;
+}
+
+.escaleta-title-input {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.escaleta-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.escaleta-notes-input {
+  resize: vertical;
+  min-height: 70px;
 }
 
 

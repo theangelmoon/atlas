@@ -3,11 +3,13 @@ import { ArrowLeft, Check, Compass, Cpu, Database, Download, FolderSync, ImagePl
 import {
   COVER_PRESETS,
   WORLD_KIND_LABELS,
+  WORLD_TAB_GROUPS,
   WORLD_TABS,
   type CoverPreset,
   type UpdateWorldInput,
   type WorldKind,
   type WorldSummary,
+  type WorldTabGroupId,
   type WorldTabId,
 } from "../types";
 import { AiConfigModal } from "./AiConfigModal";
@@ -18,6 +20,7 @@ import { compressCoverImage } from "./CreateWorldModal";
 import { DiceRollerPanel } from "./DiceRollerPanel";
 import { EntitiesDirectory } from "./EntitiesDirectory";
 import { EntityCollectionTab } from "./EntityCollectionTab";
+import { EscaletaTab } from "./EscaletaTab";
 import { FloatingQuickCapture } from "./FloatingQuickCapture";
 import { GmScreenTab } from "./GmScreenTab";
 import { ItemsTab } from "./ItemsTab";
@@ -63,9 +66,12 @@ function resolveInitialTabForWorld(w: WorldSummary): ActiveTab {
     return w.enabledTabs.includes("escrita") ? "escrita" : "visao_geral";
   }
 
-  // World Building (rpg): lembra última aba usada; na primeira vez abre em Mapa / Locais e mapas
+  // World Building (rpg): lembra última aba usada; na primeira vez abre em Locais e mapas
   try {
-    const saved = localStorage.getItem(`${LAST_TAB_STORAGE_PREFIX}${w.id}`) as ActiveTab | null;
+    const rawSaved = localStorage.getItem(`${LAST_TAB_STORAGE_PREFIX}${w.id}`);
+    const saved = (
+      rawSaved === "mapa" ? "locais_mapa" : rawSaved === "capitulos" ? "estrutura" : rawSaved
+    ) as ActiveTab | null;
     if (saved && (saved === "visao_geral" || w.enabledTabs.includes(saved))) {
       return saved;
     }
@@ -73,7 +79,6 @@ function resolveInitialTabForWorld(w: WorldSummary): ActiveTab {
     // ignore storage errors
   }
 
-  if (w.enabledTabs.includes("mapa")) return "mapa";
   if (w.enabledTabs.includes("locais_mapa")) return "locais_mapa";
   return "visao_geral";
 }
@@ -102,6 +107,8 @@ export function WorldWorkspace({
   const [showAiConfigModal, setShowAiConfigModal] = useState(false);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [draggedTabId, setDraggedTabId] = useState<WorldTabId | null>(null);
+  const [dragOverTabId, setDragOverTabId] = useState<WorldTabId | null>(null);
 
   const debounceRef = useRef<number | null>(null);
 
@@ -208,7 +215,50 @@ export function WorldWorkspace({
     void savePatch({ enabledTabs: nextTabs });
   }
 
-  const visibleTabs = WORLD_TABS.filter((tab) => enabledTabs.includes(tab.id));
+  function toggleTabGroup(groupId: WorldTabGroupId) {
+    const groupTabs = WORLD_TABS.filter((t) => t.group === groupId).map((t) => t.id);
+    const allEnabled = groupTabs.every((id) => enabledTabs.includes(id));
+    let nextTabs: WorldTabId[];
+    if (allEnabled) {
+      nextTabs = enabledTabs.filter((id) => !groupTabs.includes(id));
+      if (activeTab !== "visao_geral" && groupTabs.includes(activeTab)) {
+        setActiveTab("visao_geral");
+      }
+    } else {
+      nextTabs = [...enabledTabs];
+      for (const id of groupTabs) {
+        if (!nextTabs.includes(id)) nextTabs.push(id);
+      }
+    }
+    setEnabledTabs(nextTabs);
+    void savePatch({ enabledTabs: nextTabs });
+  }
+
+  function handleReorderTab(fromTabId: WorldTabId, toTabId: WorldTabId) {
+    setDraggedTabId(null);
+    setDragOverTabId(null);
+    if (fromTabId === toTabId) return;
+    const fromDef = WORLD_TABS.find((t) => t.id === fromTabId);
+    const toDef = WORLD_TABS.find((t) => t.id === toTabId);
+    if (!fromDef || !toDef || fromDef.group !== toDef.group) return;
+    const fromIdx = enabledTabs.indexOf(fromTabId);
+    const toIdx = enabledTabs.indexOf(toTabId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const nextTabs = [...enabledTabs];
+    const [moved] = nextTabs.splice(fromIdx, 1);
+    nextTabs.splice(toIdx, 0, moved);
+    setEnabledTabs(nextTabs);
+    void savePatch({ enabledTabs: nextTabs });
+  }
+
+  const tabDefById = new Map(WORLD_TABS.map((t) => [t.id, t]));
+  const groupedVisibleTabs = WORLD_TAB_GROUPS.map((group) => ({
+    group,
+    tabs: enabledTabs
+      .map((id) => tabDefById.get(id))
+      .filter((tab): tab is NonNullable<typeof tab> => Boolean(tab && tab.group === group.id)),
+  })).filter((entry) => entry.tabs.length > 0);
+
   const selectedFutureTab = WORLD_TABS.find((tab) => tab.id === activeTab);
   const activePreset = COVER_PRESETS[coverPreset] ?? COVER_PRESETS.atlas;
 
@@ -279,20 +329,54 @@ export function WorldWorkspace({
           <nav className="workspace-tabs" aria-label="Abas do projeto">
             <button
               type="button"
-              className={`workspace-tab ${activeTab === "visao_geral" ? "is-active" : ""}`}
+              className={`workspace-tab workspace-tab-overview ${activeTab === "visao_geral" ? "is-active" : ""}`}
               onClick={() => setActiveTab("visao_geral")}
             >
               Visão geral
             </button>
-            {visibleTabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                className={`workspace-tab ${activeTab === tab.id ? "is-active" : ""}`}
-                onClick={() => setActiveTab(tab.id)}
-              >
-                {tab.label}
-              </button>
+            {groupedVisibleTabs.map(({ group, tabs }) => (
+              <div key={group.id} className="workspace-tab-group" data-group={group.id}>
+                <span className="workspace-tab-group-label">{group.label}</span>
+                <div className="workspace-tab-group-items">
+                  {tabs.map((tab) => {
+                    const draggedDef = draggedTabId ? tabDefById.get(draggedTabId) : null;
+                    const canDropHere = Boolean(
+                      draggedDef && draggedDef.id !== tab.id && draggedDef.group === tab.group
+                    );
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        draggable
+                        onDragStart={() => setDraggedTabId(tab.id)}
+                        onDragOver={(e) => {
+                          if (canDropHere) {
+                            e.preventDefault();
+                            if (dragOverTabId !== tab.id) setDragOverTabId(tab.id);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverTabId === tab.id) setDragOverTabId(null);
+                        }}
+                        onDrop={() => {
+                          if (draggedTabId) handleReorderTab(draggedTabId, tab.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedTabId(null);
+                          setDragOverTabId(null);
+                        }}
+                        className={`workspace-tab ${activeTab === tab.id ? "is-active" : ""} ${
+                          draggedTabId === tab.id ? "is-dragging" : ""
+                        } ${dragOverTabId === tab.id && canDropHere ? "is-drag-over" : ""}`}
+                        onClick={() => setActiveTab(tab.id)}
+                        title={`${tab.label} — arraste para reordenar no grupo ${group.label}`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             ))}
           </nav>
         </div>
@@ -445,7 +529,7 @@ export function WorldWorkspace({
                   <strong>IA de imagem</strong> com estilo visual do projeto,{" "}
                   <strong>importação do Google Docs</strong> e{" "}
                   <strong>aplicativo de desktop</strong> próprio. Pronto para criar mundos,
-                  campanhas, peças e livros!
+                  peças de teatro e livros!
                 </div>
               </section>
             </div>
@@ -456,33 +540,80 @@ export function WorldWorkspace({
                 <h3 style={{ margin: 0 }}>Abas ativas neste projeto</h3>
               </div>
               <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", margin: "8px 0 0" }}>
-                Você pode ligar ou desligar qualquer aba a qualquer momento. Todas compartilham a mesma
-                base de dados do projeto.
+                Ligue ou desligue grupos inteiros de uma vez, ou escolha aba por aba. Para mudar a
+                ordem na barra superior, arraste as abas dentro do grupo.
               </p>
 
-              <div className="tabs-toggle-grid">
-                {WORLD_TABS.map((tab) => {
-                  const isEnabled = enabledTabs.includes(tab.id);
+              <div className="tabs-groups-list">
+                {WORLD_TAB_GROUPS.map((group) => {
+                  const groupTabs = WORLD_TABS.filter((t) => t.group === group.id);
+                  const activeInGroupCount = groupTabs.filter((t) =>
+                    enabledTabs.includes(t.id)
+                  ).length;
+                  const allGroupEnabled = activeInGroupCount === groupTabs.length;
                   return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      className={`tab-toggle-item ${isEnabled ? "is-enabled" : ""}`}
-                      onClick={() => toggleTab(tab.id)}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isEnabled}
-                        readOnly
-                        className="tab-checkbox"
-                      />
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: "0.9rem" }}>{tab.label}</div>
-                        <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: 3 }}>
-                          Etapa {tab.stage}
+                    <div key={group.id} className="tabs-group-card">
+                      <button
+                        type="button"
+                        className={`tabs-group-header ${allGroupEnabled ? "is-all-enabled" : ""}`}
+                        onClick={() => toggleTabGroup(group.id)}
+                      >
+                        <div className="tabs-group-header-left">
+                          <input
+                            type="checkbox"
+                            checked={allGroupEnabled}
+                            ref={(el) => {
+                              if (el) {
+                                el.indeterminate =
+                                  activeInGroupCount > 0 && activeInGroupCount < groupTabs.length;
+                              }
+                            }}
+                            readOnly
+                            className="tab-checkbox"
+                          />
+                          <div>
+                            <strong>{group.label}</strong>
+                            <span className="tabs-group-desc">{group.description}</span>
+                          </div>
                         </div>
+                        <span className="tabs-group-count">
+                          {activeInGroupCount}/{groupTabs.length} ativas
+                        </span>
+                      </button>
+
+                      <div className="tabs-toggle-grid">
+                        {groupTabs.map((tab) => {
+                          const isEnabled = enabledTabs.includes(tab.id);
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              className={`tab-toggle-item ${isEnabled ? "is-enabled" : ""}`}
+                              onClick={() => toggleTab(tab.id)}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isEnabled}
+                                readOnly
+                                className="tab-checkbox"
+                              />
+                              <div>
+                                <div style={{ fontWeight: 600, fontSize: "0.9rem" }}>{tab.label}</div>
+                                <div
+                                  style={{
+                                    fontSize: "0.78rem",
+                                    color: "var(--text-muted)",
+                                    marginTop: 3,
+                                  }}
+                                >
+                                  {tab.description}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -490,7 +621,7 @@ export function WorldWorkspace({
 
             <EntitiesDirectory worldId={world.id} onEntitiesCountChange={setEntityCount} />
           </>
-        ) : activeTab === "mapa" || activeTab === "locais_mapa" || activeTab === "cenarios" ? (
+        ) : activeTab === "locais_mapa" || activeTab === "cenarios" ? (
           <MapTab worldId={world.id} onEntitiesCountChange={setEntityCount} />
         ) : activeTab === "casas" ? (
           <EntityCollectionTab
@@ -546,6 +677,20 @@ export function WorldWorkspace({
             worldId={world.id}
             onEntitiesCountChange={setEntityCount}
           />
+        ) : activeTab === "props" ? (
+          <ItemsTab
+            worldId={world.id}
+            title="Props (objetos de cena)"
+            subtitle="Objetos de cena e adereços da peça (usa os mesmos dados de Itens)."
+            searchPlaceholder="Buscar prop ou cena..."
+            createButtonLabel="Novo prop"
+            emptyTitle="Nenhum prop registrado ainda"
+            emptySubtitle="Cadastre objetos de cena, adereços e peças de figurino ligados ao elenco e cenários."
+            emptyButtonLabel="Criar primeiro prop"
+            onEntitiesCountChange={setEntityCount}
+          />
+        ) : activeTab === "escaleta" ? (
+          <EscaletaTab worldId={world.id} />
         ) : activeTab === "linha_do_tempo" ? (
           <TimelineTab
             worldId={world.id}
@@ -569,7 +714,7 @@ export function WorldWorkspace({
             style={{ maxWidth: 640, margin: "24px auto", textAlign: "center", padding: 36 }}
           >
             <div className="empty-state-icon">
-              {selectedFutureTab?.id === "mapa" ? <Compass size={28} /> : <Sparkles size={28} />}
+              {selectedFutureTab?.id === "locais_mapa" ? <Compass size={28} /> : <Sparkles size={28} />}
             </div>
             <h2 style={{ margin: "0 0 10px" }}>{selectedFutureTab?.label}</h2>
             <p style={{ color: "var(--text-secondary)", lineHeight: 1.6, margin: "0 0 22px" }}>

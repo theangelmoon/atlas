@@ -16,7 +16,7 @@ export const RADAR_CATEGORY_LABELS: Record<RadarCategory, string> = {
   casas: "Casas e facções",
   personagens: "Personagens",
   fichas: "Fichas",
-  mapa: "Mapa",
+  mapa: "Locais e mapas",
   relacoes: "Relações",
 };
 
@@ -150,9 +150,9 @@ export function analyzeWorldRadar(input: RadarAnalysisInput): RadarAnalysisResul
       description:
         "Crie pelo menos um lugar, personagem ou facção para que o Radar comece a mapear ganchos e conexões.",
       suggestion:
-        "Comece marcando uma cidade ou taverna na aba Mapa, ou criando o primeiro personagem na Visão geral.",
+        "Comece marcando uma cidade ou taverna na aba Locais e mapas, ou criando o primeiro personagem na Visão geral.",
       targetKind: "tab",
-      targetTab: worldKind === "rpg" ? "mapa" : "personagens",
+      targetTab: worldKind === "rpg" ? "locais_mapa" : "personagens",
     });
   }
 
@@ -165,9 +165,9 @@ export function analyzeWorldRadar(input: RadarAnalysisInput): RadarAnalysisResul
       description:
         "Ter um mapa ajuda a visualizar distâncias e lembrar onde cada cidade, casa nobre ou cena acontece.",
       suggestion:
-        "Importe uma imagem de mapa (desenho à mão, foto ou rascunho) na aba Mapa para posicionar pinos.",
+        "Importe uma imagem de mapa (desenho à mão, foto ou rascunho) na aba Locais e mapas para posicionar pinos.",
       targetKind: "tab",
-      targetTab: worldKind === "livro" ? "locais_mapa" : "mapa",
+      targetTab: "locais_mapa",
     });
   }
 
@@ -179,9 +179,9 @@ export function analyzeWorldRadar(input: RadarAnalysisInput): RadarAnalysisResul
       title: `${unlinkedMarkers.length} pino(s) no mapa sem entidade ligada`,
       description: `Há marcador(es) no mapa "${unlinkedMarkers[0].mapName}" que ainda não apontam para nenhuma entidade do mundo.`,
       suggestion:
-        "Abra a aba Mapa e vincule esses pinos a locais ou casas para centralizar suas anotações.",
+        "Abra a aba Locais e mapas e vincule esses pinos a locais ou casas para centralizar suas anotações.",
       targetKind: "tab",
-      targetTab: worldKind === "livro" ? "locais_mapa" : "mapa",
+      targetTab: "locais_mapa",
     });
   }
 
@@ -257,9 +257,9 @@ export function analyzeWorldRadar(input: RadarAnalysisInput): RadarAnalysisResul
           description:
             "Este local existe no banco de entidades, mas não está marcado com nenhum pino no mapa.",
           suggestion:
-            "Na aba Mapa, dê duplo clique onde ele fica e use 'Ligar a existente' para posicioná-lo.",
+            "Na aba Locais e mapas, dê duplo clique onde ele fica e use 'Ligar a existente' para posicioná-lo.",
           targetKind: "tab",
-          targetTab: worldKind === "livro" ? "locais_mapa" : "mapa",
+          targetTab: "locais_mapa",
           targetName: entity.name,
         });
       }

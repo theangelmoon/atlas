@@ -190,7 +190,7 @@ export function App() {
               <AtlasLogo size={48} />
               <div>
                 <h1>Atlas</h1>
-                <p>Seus mundos, campanhas, peças e livros salvos no computador.</p>
+                <p>Seus projetos de world building, peças e livros salvos no computador.</p>
               </div>
             </div>
 
@@ -229,8 +229,9 @@ export function App() {
               </div>
               <h2>Nenhum projeto criado ainda</h2>
               <p>
-                Crie seu primeiro universo em poucos segundos. Escolha se é uma campanha de RPG, uma peça de
-                teatro ou um livro — cada projeto vira um arquivo SQLite próprio no seu computador.
+                Crie seu primeiro universo em poucos segundos. Escolha se é um projeto de World
+                Building, uma peça de teatro ou um livro — cada projeto vira um arquivo SQLite
+                próprio no seu computador.
               </p>
               <button type="button" className="btn btn-primary" onClick={() => setIsCreateOpen(true)}>
                 <Plus size={18} /> Criar meu primeiro projeto

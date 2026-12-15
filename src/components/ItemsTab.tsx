@@ -22,9 +22,26 @@ import { EntityDetailDrawer } from "./EntityDetailDrawer";
 interface ItemsTabProps {
   worldId: string;
   onEntitiesCountChange?: (count: number) => void;
+  title?: string;
+  subtitle?: string;
+  searchPlaceholder?: string;
+  createButtonLabel?: string;
+  emptyTitle?: string;
+  emptySubtitle?: string;
+  emptyButtonLabel?: string;
 }
 
-export function ItemsTab({ worldId, onEntitiesCountChange }: ItemsTabProps) {
+export function ItemsTab({
+  worldId,
+  onEntitiesCountChange,
+  title = "Itens, artefatos e relíquias",
+  subtitle = "Objetos importantes ligados aos personagens, casas e locais do mesmo banco do mundo.",
+  searchPlaceholder = "Buscar item ou portador...",
+  createButtonLabel = "Novo item",
+  emptyTitle = "Nenhum item registrado ainda",
+  emptySubtitle = "Crie espadas antigas, cartas comprometedoras, chaves ou relíquias com imagem e vínculo com personagens.",
+  emptyButtonLabel = "Criar primeiro item",
+}: ItemsTabProps) {
   const [entities, setEntities] = useState<WorldEntity[]>([]);
   const [relations, setRelations] = useState<EntityRelation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -105,11 +122,9 @@ export function ItemsTab({ worldId, onEntitiesCountChange }: ItemsTabProps) {
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
             <Gem size={20} className="accent-icon" />
-            <h2 style={{ margin: 0, fontSize: "1.35rem" }}>Itens, artefatos e relíquias</h2>
+            <h2 style={{ margin: 0, fontSize: "1.35rem" }}>{title}</h2>
           </div>
-          <p className="field-help">
-            Objetos importantes ligados aos personagens, casas e locais do mesmo banco do mundo.
-          </p>
+          <p className="field-help">{subtitle}</p>
         </div>
 
         <div className="items-topbar-actions">
@@ -117,7 +132,7 @@ export function ItemsTab({ worldId, onEntitiesCountChange }: ItemsTabProps) {
             <Search size={14} />
             <input
               className="text-input"
-              placeholder="Buscar item ou portador..."
+              placeholder={searchPlaceholder}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -127,7 +142,7 @@ export function ItemsTab({ worldId, onEntitiesCountChange }: ItemsTabProps) {
             className="primary-button"
             onClick={() => setShowCreateModal(true)}
           >
-            <Plus size={15} /> Novo item
+            <Plus size={15} /> {createButtonLabel}
           </button>
         </div>
       </div>
@@ -139,17 +154,14 @@ export function ItemsTab({ worldId, onEntitiesCountChange }: ItemsTabProps) {
       ) : items.length === 0 ? (
         <div className="panel-card radar-empty-card">
           <Sparkles size={28} className="accent-icon" />
-          <h3>Nenhum item registrado ainda</h3>
-          <p className="field-help">
-            Crie espadas antigas, cartas comprometedoras, chaves ou relíquias com imagem e vínculo
-            com personagens.
-          </p>
+          <h3>{emptyTitle}</h3>
+          <p className="field-help">{emptySubtitle}</p>
           <button
             type="button"
             className="primary-button"
             onClick={() => setShowCreateModal(true)}
           >
-            <Plus size={15} /> Criar primeiro item
+            <Plus size={15} /> {emptyButtonLabel}
           </button>
         </div>
       ) : (

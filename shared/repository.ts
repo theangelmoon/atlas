@@ -45,6 +45,7 @@ import type {
   DocumentExportFormat,
   DocumentExportScope,
   EmotionTag,
+  EscaletaScene,
   UpdateEmotionInput,
   UpdateWritingDocumentInput,
   WritingDocument,
@@ -213,6 +214,8 @@ export interface WorldRepository {
   listWritingDocuments(worldId: string): Promise<WritingDocument[]>;
   getWritingStructure(worldId: string): Promise<string[]>;
   updateWritingStructure(worldId: string, docIds: string[]): Promise<string[]>;
+  getEscaleta(worldId: string): Promise<EscaletaScene[]>;
+  updateEscaleta(worldId: string, scenes: EscaletaScene[]): Promise<EscaletaScene[]>;
   createWritingDocument(
     worldId: string,
     input: CreateWritingDocumentInput

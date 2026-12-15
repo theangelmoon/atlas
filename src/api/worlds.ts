@@ -19,6 +19,7 @@ import type {
   DocumentExportFormat,
   DocumentExportScope,
   EmotionTag,
+  EscaletaScene,
   UpdateEmotionInput,
   UpdateWritingDocumentInput,
   WritingDocument,
@@ -562,6 +563,20 @@ export function updateWritingStructure(
   return request(`/api/worlds/${encodeURIComponent(worldId)}/writing-structure`, {
     method: "PUT",
     body: JSON.stringify({ docIds }),
+  });
+}
+
+export function getEscaleta(worldId: string): Promise<{ scenes: EscaletaScene[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/escaleta`);
+}
+
+export function updateEscaleta(
+  worldId: string,
+  scenes: EscaletaScene[]
+): Promise<{ scenes: EscaletaScene[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/escaleta`, {
+    method: "PUT",
+    body: JSON.stringify({ scenes }),
   });
 }
 

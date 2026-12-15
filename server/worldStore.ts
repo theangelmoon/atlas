@@ -66,6 +66,7 @@ import {
   type DocumentExportFormat,
   type DocumentExportScope,
   type EmotionTag,
+  type EscaletaScene,
   type UpdateEmotionInput,
   type UpdateWritingDocumentInput,
   type WritingDocFormat,
@@ -3662,6 +3663,7 @@ export class SqliteWorldRepository implements WorldRepository {
       writingDocuments,
       emotionTags,
       structureDocIds,
+      escaletaScenes,
     ] = await Promise.all([
       this.getWorld(worldId),
       this.listEntities(worldId),
@@ -3674,6 +3676,7 @@ export class SqliteWorldRepository implements WorldRepository {
       this.listWritingDocuments(worldId),
       this.listEmotions(worldId),
       this.getWritingStructure(worldId),
+      this.getEscaleta(worldId),
     ]);
 
     if (!world) {
@@ -3694,6 +3697,7 @@ export class SqliteWorldRepository implements WorldRepository {
       writingDocuments,
       emotionTags,
       structureDocIds,
+      escaletaScenes,
     };
   }
 
@@ -3903,6 +3907,21 @@ export class SqliteWorldRepository implements WorldRepository {
           }
         }
 
+        if (Array.isArray(bundle.escaletaScenes) && bundle.escaletaScenes.length > 0) {
+          const sanitizedScenes: EscaletaScene[] = bundle.escaletaScenes
+            .filter((s): s is EscaletaScene => Boolean(s && typeof s === "object"))
+            .map((s) => ({
+              id: typeof s.id === "string" && UUID_RE.test(s.id) ? s.id : crypto.randomUUID(),
+              title: typeof s.title === "string" ? s.title : "Cena sem título",
+              notes: typeof s.notes === "string" ? s.notes : "",
+              createdAt: typeof s.createdAt === "string" && s.createdAt ? s.createdAt : now,
+              updatedAt: typeof s.updatedAt === "string" && s.updatedAt ? s.updatedAt : now,
+            }));
+          db.prepare(
+            `INSERT OR REPLACE INTO writing_meta_flags (flag_key, flag_value) VALUES ('escaleta', ?)`
+          ).run(JSON.stringify(sanitizedScenes));
+        }
+
         if (bundle.gmScreen) {
           const gm = bundle.gmScreen;
           db.prepare(
@@ -4071,6 +4090,63 @@ export class SqliteWorldRepository implements WorldRepository {
       ).run(JSON.stringify(cleaned));
       db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
       return cleaned;
+    });
+  }
+
+  async getEscaleta(worldId: string): Promise<EscaletaScene[]> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const flagRow = db
+        .prepare(`SELECT flag_value FROM writing_meta_flags WHERE flag_key = 'escaleta'`)
+        .get() as { flag_value: string } | undefined;
+      if (!flagRow) return [];
+
+      try {
+        const raw = JSON.parse(flagRow.flag_value);
+        if (!Array.isArray(raw)) return [];
+        const now = new Date().toISOString();
+        return raw
+          .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+          .map((item) => ({
+            id: typeof item.id === "string" && UUID_RE.test(item.id) ? item.id : crypto.randomUUID(),
+            title: typeof item.title === "string" ? item.title : "Cena sem título",
+            notes: typeof item.notes === "string" ? item.notes : "",
+            createdAt: typeof item.createdAt === "string" && item.createdAt ? item.createdAt : now,
+            updatedAt: typeof item.updatedAt === "string" && item.updatedAt ? item.updatedAt : now,
+          }));
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  async updateEscaleta(worldId: string, scenes: EscaletaScene[]): Promise<EscaletaScene[]> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const now = new Date().toISOString();
+      const sanitized: EscaletaScene[] = (Array.isArray(scenes) ? scenes : [])
+        .filter((item): item is EscaletaScene => Boolean(item && typeof item === "object"))
+        .map((item) => ({
+          id: typeof item.id === "string" && UUID_RE.test(item.id) ? item.id : crypto.randomUUID(),
+          title: typeof item.title === "string" ? item.title : "Cena sem título",
+          notes: typeof item.notes === "string" ? item.notes : "",
+          createdAt: typeof item.createdAt === "string" && item.createdAt ? item.createdAt : now,
+          updatedAt: now,
+        }));
+
+      db.prepare(
+        `INSERT OR REPLACE INTO writing_meta_flags (flag_key, flag_value) VALUES ('escaleta', ?)`
+      ).run(JSON.stringify(sanitized));
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      return sanitized;
     });
   }
 
