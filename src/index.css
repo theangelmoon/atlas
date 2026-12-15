@@ -4757,6 +4757,18 @@ code {
   align-items: start;
 }
 
+.writing-shell.is-sidebar-right {
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 290px);
+}
+
+.writing-shell.is-sidebar-right .writing-sidebar {
+  order: 2;
+}
+
+.writing-shell.is-sidebar-right .writing-main-card {
+  order: 1;
+}
+
 .writing-shell.is-zen-layout {
   grid-template-columns: minmax(0, 1fr);
   max-width: 920px;
@@ -4765,8 +4777,14 @@ code {
 }
 
 @media (max-width: 920px) {
-  .writing-shell {
+  .writing-shell,
+  .writing-shell.is-sidebar-right {
     grid-template-columns: 1fr;
+  }
+
+  .writing-shell.is-sidebar-right .writing-sidebar,
+  .writing-shell.is-sidebar-right .writing-main-card {
+    order: 0;
   }
 }
 
@@ -5074,6 +5092,20 @@ code {
 .typewriter-prosemirror p {
   margin: 0 0 0.85em;
   transition: opacity 0.18s ease;
+}
+
+.typewriter-prosemirror strong,
+.typewriter-prosemirror b {
+  font-weight: 700;
+}
+
+.typewriter-prosemirror em,
+.typewriter-prosemirror i {
+  font-style: italic;
+}
+
+.typewriter-prosemirror u {
+  text-decoration: underline;
 }
 
 .typewriter-paper-scroll.is-focus-mode .typewriter-prosemirror > * {
@@ -5829,6 +5861,105 @@ code {
   border-radius: var(--radius-sm);
   border: 1px dashed var(--border-subtle);
   background: var(--bg-input);
+}
+
+/* Bloco B: Tela da Escrita limpa e Estrutura em blocos */
+.writing-empty-center {
+  min-height: 54vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.writing-big-new-btn {
+  padding: 16px 38px;
+  font-size: 1.12rem;
+  border-radius: var(--radius-md);
+}
+
+.structure-block-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--accent-blue) 18%, transparent);
+  color: var(--accent-blue);
+}
+
+.structure-select-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.structure-readall-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--bg-canvas);
+  overflow-y: auto;
+  padding: 24px 20px 64px;
+}
+
+.structure-readall-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  max-width: 78ch;
+  margin: 0 auto 18px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  backdrop-filter: blur(8px);
+}
+
+.structure-readall-page {
+  max-width: 74ch;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.structure-readall-doc {
+  padding: 28px 28px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.structure-readall-doc-title {
+  margin: 0 0 14px;
+  font-family: "Courier Prime", "Courier New", monospace;
+  font-size: 1.25rem;
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 8px;
+}
+
+.structure-readall-doc-body {
+  font-family: "Courier Prime", "Courier New", Consolas, monospace;
+  font-size: 17px;
+  line-height: 1.7;
+  color: var(--text-primary);
+}
+
+.structure-readall-doc-body p {
+  margin: 0 0 0.85em;
 }
 
 

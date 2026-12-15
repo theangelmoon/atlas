@@ -131,6 +131,7 @@ import {
 import {
   DEFAULT_TABS_BY_KIND,
   extractWikiMentions,
+  normalizeEnabledTabs,
   type CoverPreset,
   type CreateEntityInput,
   type CreateMapInput,
@@ -889,9 +890,7 @@ function readWorldSummaryFromFile(filePath: string): WorldSummary {
     let enabledTabs: WorldTabId[] = DEFAULT_TABS_BY_KIND[kind];
     try {
       const parsed = JSON.parse(row.enabled_tabs_json);
-      if (Array.isArray(parsed)) {
-        enabledTabs = parsed as WorldTabId[];
-      }
+      enabledTabs = normalizeEnabledTabs(parsed, kind);
     } catch {
       // Fallback to default tabs
     }
@@ -1720,7 +1719,10 @@ export class SqliteWorldRepository implements WorldRepository {
     const nextKind = input.kind !== undefined ? normalizeKind(input.kind) : current.kind;
     const nextCoverPreset =
       input.coverPreset !== undefined ? normalizeCoverPreset(input.coverPreset) : current.coverPreset;
-    const nextTabs = input.enabledTabs !== undefined ? input.enabledTabs : current.enabledTabs;
+    const nextTabs =
+      input.enabledTabs !== undefined
+        ? normalizeEnabledTabs(input.enabledTabs, nextKind)
+        : current.enabledTabs;
     const now = new Date().toISOString();
 
     withWorldDb(filePath, (db) => {
@@ -3659,6 +3661,7 @@ export class SqliteWorldRepository implements WorldRepository {
       gmScreen,
       writingDocuments,
       emotionTags,
+      structureDocIds,
     ] = await Promise.all([
       this.getWorld(worldId),
       this.listEntities(worldId),
@@ -3670,6 +3673,7 @@ export class SqliteWorldRepository implements WorldRepository {
       this.getGmScreenState(worldId),
       this.listWritingDocuments(worldId),
       this.listEmotions(worldId),
+      this.getWritingStructure(worldId),
     ]);
 
     if (!world) {
@@ -3689,6 +3693,7 @@ export class SqliteWorldRepository implements WorldRepository {
       gmScreen,
       writingDocuments,
       emotionTags,
+      structureDocIds,
     };
   }
 
@@ -3708,9 +3713,7 @@ export class SqliteWorldRepository implements WorldRepository {
     const filePath = path.join(this.worldsDir, `${newWorldId}.sqlite`);
     const kind = normalizeKind(srcWorld.kind);
     const coverPreset = normalizeCoverPreset(srcWorld.coverPreset);
-    const enabledTabs = Array.isArray(srcWorld.enabledTabs)
-      ? srcWorld.enabledTabs
-      : DEFAULT_TABS_BY_KIND[kind];
+    const enabledTabs = normalizeEnabledTabs(srcWorld.enabledTabs, kind);
 
     withWorldDb(filePath, (db) => {
       db.exec("BEGIN IMMEDIATE");
@@ -3889,6 +3892,15 @@ export class SqliteWorldRepository implements WorldRepository {
               doc.updatedAt || now
             );
           });
+
+          if (Array.isArray(bundle.structureDocIds) && bundle.structureDocIds.length > 0) {
+            const mappedIds = bundle.structureDocIds
+              .map((oldId) => docIdMap.get(oldId))
+              .filter((id): id is string => Boolean(id));
+            db.prepare(
+              `INSERT OR REPLACE INTO writing_meta_flags (flag_key, flag_value) VALUES ('structure_doc_ids', ?)`
+            ).run(JSON.stringify(mappedIds));
+          }
         }
 
         if (bundle.gmScreen) {
@@ -3992,6 +4004,73 @@ export class SqliteWorldRepository implements WorldRepository {
         )
         .all() as unknown as WritingDocumentRow[];
       return rows.map((r) => mapWritingDocumentRow(r, worldKind));
+    });
+  }
+
+  async getWritingStructure(worldId: string): Promise<string[]> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const flagRow = db
+        .prepare(`SELECT flag_value FROM writing_meta_flags WHERE flag_key = 'structure_doc_ids'`)
+        .get() as { flag_value: string } | undefined;
+      if (!flagRow) return [];
+
+      let parsed: string[] = [];
+      try {
+        const raw = JSON.parse(flagRow.flag_value);
+        if (Array.isArray(raw)) {
+          parsed = raw.filter((id): id is string => typeof id === "string" && UUID_RE.test(id));
+        }
+      } catch {
+        return [];
+      }
+
+      const existingRows = db.prepare(`SELECT id FROM writing_documents`).all() as Array<{
+        id: string;
+      }>;
+      const validSet = new Set(existingRows.map((r) => r.id));
+      const seen = new Set<string>();
+      const cleaned: string[] = [];
+      for (const id of parsed) {
+        if (validSet.has(id) && !seen.has(id)) {
+          seen.add(id);
+          cleaned.push(id);
+        }
+      }
+      return cleaned;
+    });
+  }
+
+  async updateWritingStructure(worldId: string, docIds: string[]): Promise<string[]> {
+    const filePath = this.requireWorldFile(worldId);
+    if (!filePath) {
+      throw new Error("Projeto não encontrado.");
+    }
+
+    return withWorldDb(filePath, (db) => {
+      const existingRows = db.prepare(`SELECT id FROM writing_documents`).all() as Array<{
+        id: string;
+      }>;
+      const validSet = new Set(existingRows.map((r) => r.id));
+      const seen = new Set<string>();
+      const cleaned: string[] = [];
+      for (const rawId of docIds) {
+        if (typeof rawId === "string" && validSet.has(rawId) && !seen.has(rawId)) {
+          seen.add(rawId);
+          cleaned.push(rawId);
+        }
+      }
+
+      const now = new Date().toISOString();
+      db.prepare(
+        `INSERT OR REPLACE INTO writing_meta_flags (flag_key, flag_value) VALUES ('structure_doc_ids', ?)`
+      ).run(JSON.stringify(cleaned));
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
+      return cleaned;
     });
   }
 

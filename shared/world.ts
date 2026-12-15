@@ -23,7 +23,6 @@ export type WorldTabId =
   | "estrutura"
   | "cenarios"
   | "notas"
-  | "capitulos"
   | "locais_mapa";
 
 export interface WorldTabDefinition {
@@ -87,9 +86,9 @@ export const WORLD_TABS: WorldTabDefinition[] = [
   {
     id: "estrutura",
     label: "Estrutura",
-    description: "Atos e cenas da peça em ordem, com resumo de cada uma.",
+    description: "Organize e ordene os textos da obra em blocos numerados.",
     stage: 10,
-    defaultFor: ["teatro"],
+    defaultFor: ["teatro", "livro"],
   },
   {
     id: "cenarios",
@@ -97,13 +96,6 @@ export const WORLD_TABS: WorldTabDefinition[] = [
     description: "Locais da peça e planta opcional do palco.",
     stage: 10,
     defaultFor: ["teatro"],
-  },
-  {
-    id: "capitulos",
-    label: "Capítulos",
-    description: "Lista de capítulos e cenas do livro, com resumo e contagem de palavras.",
-    stage: 10,
-    defaultFor: ["livro"],
   },
   {
     id: "locais_mapa",
@@ -174,7 +166,7 @@ export const DEFAULT_TABS_BY_KIND: Record<WorldKind, WorldTabId[]> = {
   ],
   livro: [
     "escrita",
-    "capitulos",
+    "estrutura",
     "personagens",
     "locais_mapa",
     "itens",
@@ -183,6 +175,27 @@ export const DEFAULT_TABS_BY_KIND: Record<WorldKind, WorldTabId[]> = {
     "notas",
   ],
 };
+
+const VALID_WORLD_TAB_SET = new Set<string>(WORLD_TABS.map((t) => t.id));
+
+export function normalizeEnabledTabs(rawTabs: unknown, kind: WorldKind): WorldTabId[] {
+  if (!Array.isArray(rawTabs)) {
+    return [...DEFAULT_TABS_BY_KIND[kind]];
+  }
+  const seen = new Set<WorldTabId>();
+  const result: WorldTabId[] = [];
+  for (const item of rawTabs) {
+    if (typeof item !== "string") continue;
+    const mapped = item === "capitulos" ? "estrutura" : item;
+    if (!VALID_WORLD_TAB_SET.has(mapped)) continue;
+    const tabId = mapped as WorldTabId;
+    if (!seen.has(tabId)) {
+      seen.add(tabId);
+      result.push(tabId);
+    }
+  }
+  return result.length > 0 ? result : [...DEFAULT_TABS_BY_KIND[kind]];
+}
 
 export interface WorldSummary {
   id: string;

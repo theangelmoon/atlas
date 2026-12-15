@@ -770,6 +770,29 @@ export async function createAtlasServer(
     }
   });
 
+  app.get("/api/worlds/:id/writing-structure", async (req, res) => {
+    try {
+      const docIds = await repo.getWritingStructure(req.params.id);
+      res.json({ docIds });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao carregar estrutura.",
+      });
+    }
+  });
+
+  app.put("/api/worlds/:id/writing-structure", async (req, res) => {
+    try {
+      const docIds = Array.isArray(req.body?.docIds) ? req.body.docIds : [];
+      const saved = await repo.updateWritingStructure(req.params.id, docIds);
+      res.json({ docIds: saved });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao salvar estrutura.",
+      });
+    }
+  });
+
   app.post("/api/worlds/:id/writing", async (req, res) => {
     try {
       const created = await repo.createWritingDocument(req.params.id, req.body ?? {});

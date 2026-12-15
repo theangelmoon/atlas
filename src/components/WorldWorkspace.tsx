@@ -530,7 +530,7 @@ export function WorldWorkspace({
             initialDocId={selectedWritingDocId}
             onEntitiesCountChange={setEntityCount}
           />
-        ) : activeTab === "estrutura" || activeTab === "capitulos" ? (
+        ) : activeTab === "estrutura" ? (
           <WritingTab
             worldId={world.id}
             worldKind={world.kind}

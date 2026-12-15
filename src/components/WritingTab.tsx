@@ -10,6 +10,7 @@ import {
   AlignLeft,
   AlignRight,
   ArrowDown,
+  ArrowLeftRight,
   ArrowUp,
   Bold,
   BookOpen,
@@ -26,6 +27,7 @@ import {
   History,
   Italic,
   Keyboard,
+  ListChecks,
   Maximize2,
   Minimize2,
   Palette,
@@ -49,6 +51,7 @@ import {
   deleteEntity,
   deleteWritingDocument,
   getWritingExportUrl,
+  getWritingStructure,
   listEmotions,
   listEntities,
   listRelations,
@@ -62,6 +65,7 @@ import {
   undoGoogleDocsImport,
   updateEmotion,
   updateWritingDocument,
+  updateWritingStructure,
 } from "../api/worlds";
 import {
   WRITING_DOC_FORMAT_LABELS,
@@ -78,6 +82,7 @@ import {
   type WritingDocKind,
   type WritingDocument,
   type WritingJsonContent,
+  type WritingJsonNode,
   type WritingVersionSnapshot,
 } from "../../shared/writing";
 import {
@@ -109,6 +114,7 @@ interface WritingTabProps {
 }
 
 const SHORTCUTS_PREF_KEY = "atlas_writing_shortcuts_panel_pref";
+const SIDEBAR_SIDE_PREF_KEY = "atlas_writing_sidebar_side";
 const FONT_COLORS = [
   { label: "Padrão", hex: "" },
   { label: "Azul Atlas", hex: "#22a2e0" },
@@ -149,6 +155,24 @@ export function WritingTab({
   const [showToolsPanel, setShowToolsPanel] = useState(false);
   const [activeFontSizeIdx, setActiveFontSizeIdx] = useState(3); // 18px default
   const [showColorPicker, setShowColorPicker] = useState(false);
+
+  // Sidebar position preference ("left" | "right")
+  const [sidebarSide, setSidebarSide] = useState<"left" | "right">(() => {
+    try {
+      const saved = localStorage.getItem(SIDEBAR_SIDE_PREF_KEY);
+      if (saved === "right") return "right";
+    } catch {
+      // ignore storage errors
+    }
+    return "left";
+  });
+
+  // Estrutura em blocos (ordem separada da lista da Escrita)
+  const [structureDocIds, setStructureDocIds] = useState<string[]>([]);
+  const [showSelectStructureModal, setShowSelectStructureModal] = useState(false);
+  const [structureSelectionDraft, setStructureSelectionDraft] = useState<string[]>([]);
+  const [showReadAllModal, setShowReadAllModal] = useState(false);
+  const [draggedStructureDocId, setDraggedStructureDocId] = useState<string | null>(null);
 
   // Corner shortcuts helper panel preference ("open" | "collapsed" | "hidden")
   const [shortcutsPref, setShortcutsPref] = useState<"open" | "collapsed" | "hidden">(() => {
@@ -224,6 +248,18 @@ export function WritingTab({
     }
   }, []);
 
+  const toggleSidebarSide = useCallback(() => {
+    setSidebarSide((prev) => {
+      const next = prev === "left" ? "right" : "left";
+      try {
+        localStorage.setItem(SIDEBAR_SIDE_PREF_KEY, next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
   const flashNotice = useCallback((msg: string) => {
     setNotice(msg);
     window.setTimeout(() => {
@@ -244,13 +280,15 @@ export function WritingTab({
     try {
       setLoading(true);
       setError(null);
-      const [docsRes, emotionsRes, entsRes, relsRes] = await Promise.all([
+      const [docsRes, structureRes, emotionsRes, entsRes, relsRes] = await Promise.all([
         listWritingDocuments(worldId),
+        getWritingStructure(worldId),
         listEmotions(worldId),
         listEntities(worldId),
         listRelations(worldId),
       ]);
       setDocs(docsRes.documents);
+      setStructureDocIds(structureRes.docIds);
       setEmotions(emotionsRes.emotions);
       setEntities(entsRes.entities);
       setRelations(relsRes.relations);
@@ -380,8 +418,10 @@ export function WritingTab({
         }
       }
     },
-    onSelectionUpdate: ({ editor: ed }) => {
+    onTransaction: () => {
       setActiveSelectionVersion((v) => v + 1);
+    },
+    onSelectionUpdate: ({ editor: ed }) => {
       if (focusMode) {
         const dom = ed.view.dom;
         const pos = ed.state.selection.$from;
@@ -424,8 +464,18 @@ export function WritingTab({
 
   const isRoteiro = activeDoc ? activeDoc.format === "roteiro" : isTeatro;
 
-  // Keyboard shortcuts (Esc exits fullscreen, Ctrl+Shift+> / < font size, Alt+C color palette, Alt+Shift+1..7 emotions)
+  // Keyboard shortcuts (Esc exits fullscreen/read-all, Ctrl+Shift+> / < font size, Alt+C color palette, Alt+Shift+1..7 emotions)
   useEffect(() => {
+    if (showReadAllModal) {
+      function handleReadAllEsc(event: KeyboardEvent) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setShowReadAllModal(false);
+        }
+      }
+      window.addEventListener("keydown", handleReadAllEsc);
+      return () => window.removeEventListener("keydown", handleReadAllEsc);
+    }
     if (mode !== "editor") return;
     function handleKeyDown(event: KeyboardEvent) {
       if (
@@ -444,6 +494,47 @@ export function WritingTab({
       }
       if (!editor) return;
       const mod = event.ctrlKey || event.metaKey;
+      const targetEl = event.target as HTMLElement | null;
+      const isFormControl =
+        targetEl instanceof HTMLInputElement ||
+        targetEl instanceof HTMLTextAreaElement ||
+        targetEl instanceof HTMLSelectElement;
+      const hasOpenModal =
+        showQuickFormatModal ||
+        showCreateDocModal ||
+        showVersionsModal ||
+        showEmotionsManager ||
+        showExportModal ||
+        showGoogleDocsModal ||
+        showReadAllModal ||
+        Boolean(confirmDeleteDoc);
+
+      if (
+        !event.defaultPrevented &&
+        !isFormControl &&
+        !hasOpenModal &&
+        activeDoc &&
+        mod &&
+        !event.altKey &&
+        !event.shiftKey
+      ) {
+        const key = event.key.toLowerCase();
+        if (key === "b") {
+          event.preventDefault();
+          editor.chain().focus().toggleBold().run();
+          return;
+        }
+        if (key === "i") {
+          event.preventDefault();
+          editor.chain().focus().toggleItalic().run();
+          return;
+        }
+        if (key === "u") {
+          event.preventDefault();
+          editor.chain().focus().toggleUnderline().run();
+          return;
+        }
+      }
       if (mod && event.shiftKey && (event.key === ">" || event.key === ".")) {
         event.preventDefault();
         setActiveFontSizeIdx((idx) => {
@@ -529,6 +620,7 @@ export function WritingTab({
   }, [
     mode,
     editor,
+    activeDoc,
     showEmotionsTool,
     emotions,
     isRoteiro,
@@ -539,6 +631,8 @@ export function WritingTab({
     showEmotionsManager,
     showExportModal,
     showGoogleDocsModal,
+    showReadAllModal,
+    confirmDeleteDoc,
   ]);
 
   const activeScriptRole = useMemo(() => {
@@ -627,11 +721,6 @@ export function WritingTab({
     );
   }, [activeDoc, emotionFilterId]);
 
-  const totalProjectWords = useMemo(
-    () => docs.reduce((sum, doc) => sum + doc.wordCount, 0),
-    [docs]
-  );
-
   async function handleQuickCreateWithFormat(chosenFormat: WritingDocFormat) {
     try {
       const todayLabel = new Intl.DateTimeFormat("pt-BR", {
@@ -703,6 +792,95 @@ export function WritingTab({
       reordered.map((d) => d.id)
     );
     setDocs(res.documents);
+  }
+
+  async function saveStructureIds(nextIds: string[]) {
+    setStructureDocIds(nextIds);
+    const saved = await updateWritingStructure(worldId, nextIds);
+    setStructureDocIds(saved.docIds);
+  }
+
+  async function handleMoveStructureBlock(docId: string, direction: -1 | 1) {
+    const idx = structureDocIds.indexOf(docId);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= structureDocIds.length) return;
+    const next = [...structureDocIds];
+    const [moved] = next.splice(idx, 1);
+    next.splice(targetIdx, 0, moved);
+    await saveStructureIds(next);
+  }
+
+  async function handleDropStructureBlock(targetDocId: string) {
+    if (!draggedStructureDocId || draggedStructureDocId === targetDocId) {
+      setDraggedStructureDocId(null);
+      return;
+    }
+    const next = [...structureDocIds];
+    const fromIdx = next.indexOf(draggedStructureDocId);
+    const toIdx = next.indexOf(targetDocId);
+    setDraggedStructureDocId(null);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    await saveStructureIds(next);
+  }
+
+  async function handleRemoveFromStructure(docId: string) {
+    const next = structureDocIds.filter((id) => id !== docId);
+    await saveStructureIds(next);
+    flashNotice("Bloco removido só da Estrutura (o texto continua salvo na Escrita).");
+  }
+
+  function renderReadOnlyTipTapNodes(nodes: WritingJsonNode[] | undefined) {
+    if (!nodes || nodes.length === 0) {
+      return <p />;
+    }
+    return nodes.map((node, idx) => {
+      if (node.type === "paragraph" || node.type === "heading") {
+        const scriptRole = node.attrs?.scriptRole as ScriptBlockRole | undefined;
+        const align = node.attrs?.textAlign as TextAlignValue | undefined;
+        const classNames = [
+          scriptRole && scriptRole !== "normal" ? `script-role-${scriptRole}` : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+
+        const children = (node.content ?? []).map((child, cIdx) => {
+          if (child.type !== "text") return null;
+          let el: React.ReactNode = child.text ?? "";
+          for (const mark of child.marks ?? []) {
+            if (mark.type === "bold") el = <strong>{el}</strong>;
+            else if (mark.type === "italic") el = <em>{el}</em>;
+            else if (mark.type === "underline") el = <u>{el}</u>;
+            else if (mark.type === "textStyle") {
+              const color = typeof mark.attrs?.color === "string" ? mark.attrs.color : undefined;
+              const fontSize =
+                typeof mark.attrs?.fontSize === "string" ? mark.attrs.fontSize : undefined;
+              el = <span style={{ color, fontSize }}>{el}</span>;
+            } else if (mark.type === "emotion") {
+              const color =
+                typeof mark.attrs?.color === "string" ? mark.attrs.color : "#22a2e0";
+              el = (
+                <span
+                  className="tw-emotion-mark"
+                  style={{ backgroundColor: `${color}28` }}
+                >
+                  {el}
+                </span>
+              );
+            }
+          }
+          return <span key={cIdx}>{el}</span>;
+        });
+
+        return (
+          <p key={idx} className={classNames || undefined} style={align ? { textAlign: align } : undefined}>
+            {children.length > 0 ? children : "\u00A0"}
+          </p>
+        );
+      }
+      return null;
+    });
   }
 
   async function handleDropReorder(targetDocId: string) {
@@ -828,13 +1006,13 @@ export function WritingTab({
     );
   }
 
-  // Structure view (Aba Estrutura no Teatro / Aba Capítulos no Livro)
+  // Structure view (blocos numerados selecionáveis + Ver inteiro, ordem própria)
   if (mode === "structure") {
-    const parents = docs.filter((d) => !d.parentId);
-    const headingTitle = isTeatro ? "Estrutura da peça (Atos e Cenas)" : "Capítulos e Cenas";
-    const headingSub = isTeatro
-      ? "Organize os atos e cenas em ordem, acompanhe o resumo emocional e clique para escrever no roteiro."
-      : "Reordene capítulos e cenas arrastando ou usando as setas, e acompanhe a contagem de palavras.";
+    const docById = new Map(docs.map((d) => [d.id, d]));
+    const structureDocs = structureDocIds
+      .map((id) => docById.get(id))
+      .filter((d): d is WritingDocument => Boolean(d));
+    const structureWords = structureDocs.reduce((sum, d) => sum + d.wordCount, 0);
 
     return (
       <section className="writing-structure-root">
@@ -850,18 +1028,35 @@ export function WritingTab({
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
                 <BookOpen size={20} className="accent-icon" />
-                <h2 style={{ margin: 0, fontSize: "1.35rem" }}>{headingTitle}</h2>
+                <h2 style={{ margin: 0, fontSize: "1.35rem" }}>Estrutura</h2>
               </div>
-              <p className="field-help">{headingSub}</p>
+              <p className="field-help">
+                Selecione os textos da Escrita e organize-os em blocos numerados na ordem da obra.
+                O botão X tira o bloco só da Estrutura, sem apagar o texto.
+              </p>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <span className="entity-type-badge">{totalProjectWords} palavras no total</span>
+              <span className="entity-type-badge">
+                {structureDocs.length} bloco{structureDocs.length === 1 ? "" : "s"} · {structureWords}{" "}
+                palavras
+              </span>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => {
+                  setStructureSelectionDraft(structureDocIds);
+                  setShowSelectStructureModal(true);
+                }}
+              >
+                <ListChecks size={15} /> Selecionar
+              </button>
               <button
                 type="button"
                 className="ghost-button"
-                onClick={() => setShowGoogleDocsModal(true)}
+                disabled={structureDocs.length === 0}
+                onClick={() => setShowReadAllModal(true)}
               >
-                <FileUp size={14} /> Importar Google Docs
+                <Eye size={14} /> Ver inteiro
               </button>
               <button
                 type="button"
@@ -874,18 +1069,6 @@ export function WritingTab({
               >
                 <Download size={14} /> Exportar PDF / Word
               </button>
-              <button
-                type="button"
-                className="primary-button"
-                onClick={() => {
-                  setNewDocKind(isTeatro ? "ato" : "capitulo");
-                  setNewDocParentId("");
-                  setNewDocTitle("");
-                  setShowCreateDocModal(true);
-                }}
-              >
-                <Plus size={15} /> {isTeatro ? "Novo Ato / Cena" : "Novo Capítulo"}
-              </button>
             </div>
           </div>
         </div>
@@ -893,50 +1076,59 @@ export function WritingTab({
         {docs.length === 0 ? (
           <div className="panel-card radar-empty-card">
             <BookOpen size={28} className="accent-icon" />
-            <h3>Nenhum texto criado ainda</h3>
+            <h3>Nenhum texto escrito ainda</h3>
             <p className="field-help">
-              Crie o primeiro {isTeatro ? "ato ou cena" : "capítulo"} para começar a estruturar e
-              escrever.
+              Escreva seus textos na aba <strong>Escrita</strong> e depois clique em{" "}
+              <strong>Selecionar</strong> aqui para montar os blocos da obra.
+            </p>
+          </div>
+        ) : structureDocs.length === 0 ? (
+          <div className="panel-card radar-empty-card">
+            <ListChecks size={28} className="accent-icon" />
+            <h3>Nenhum bloco na Estrutura ainda</h3>
+            <p className="field-help">
+              Você já tem {docs.length} texto(s) na Escrita. Clique em <strong>Selecionar</strong>{" "}
+              para escolher quais entram na Estrutura e em que ordem.
             </p>
             <button
               type="button"
               className="primary-button"
               onClick={() => {
-                setNewDocKind(isTeatro ? "ato" : "capitulo");
-                setShowCreateDocModal(true);
+                setStructureSelectionDraft(structureDocIds);
+                setShowSelectStructureModal(true);
               }}
             >
-              <Plus size={15} /> Criar agora
+              <ListChecks size={15} /> Selecionar textos
             </button>
           </div>
         ) : (
           <div className="structure-cards-list">
-            {docs.map((doc, idx) => {
+            {structureDocs.map((doc, idx) => {
               const emotionStats = summarizeEmotionsInDoc(doc.contentJson);
-              const parent = doc.parentId ? docs.find((p) => p.id === doc.parentId) : null;
               return (
                 <article
                   key={doc.id}
                   draggable
-                  onDragStart={() => setDraggedDocId(doc.id)}
+                  onDragStart={() => setDraggedStructureDocId(doc.id)}
                   onDragOver={(e) => {
-                    if (draggedDocId && draggedDocId !== doc.id) e.preventDefault();
+                    if (draggedStructureDocId && draggedStructureDocId !== doc.id) e.preventDefault();
                   }}
-                  onDrop={() => void handleDropReorder(doc.id)}
-                  className={`panel-card structure-doc-card ${
-                    doc.kind === "cena" ? "is-scene-child" : ""
-                  }`}
+                  onDrop={() => void handleDropStructureBlock(doc.id)}
+                  className="panel-card structure-doc-card"
                 >
                   <div className="structure-doc-top">
                     <div className="structure-doc-title-area">
                       <GripVertical size={15} className="gm-drag-handle" />
-                      <span className="entity-type-badge">
-                        {WRITING_DOC_KIND_LABELS[doc.kind]}
-                      </span>
-                      {parent && (
-                        <small className="field-help">em {parent.title}</small>
-                      )}
+                      <span className="structure-block-num">{idx + 1}</span>
                       <strong>{doc.title}</strong>
+                      {doc.kind !== "sem_classificacao" && (
+                        <span className="entity-type-badge">
+                          {WRITING_DOC_KIND_LABELS[doc.kind]}
+                        </span>
+                      )}
+                      <span className="entity-type-badge">
+                        {WRITING_DOC_FORMAT_LABELS[doc.format]}
+                      </span>
                     </div>
 
                     <div className="structure-doc-controls">
@@ -945,17 +1137,17 @@ export function WritingTab({
                         type="button"
                         className="icon-button"
                         disabled={idx === 0}
-                        onClick={() => void handleMoveDoc(doc.id, -1)}
-                        title="Mover para cima"
+                        onClick={() => void handleMoveStructureBlock(doc.id, -1)}
+                        title="Mover bloco para cima"
                       >
                         <ArrowUp size={13} />
                       </button>
                       <button
                         type="button"
                         className="icon-button"
-                        disabled={idx === docs.length - 1}
-                        onClick={() => void handleMoveDoc(doc.id, 1)}
-                        title="Mover para baixo"
+                        disabled={idx === structureDocs.length - 1}
+                        onClick={() => void handleMoveStructureBlock(doc.id, 1)}
+                        title="Mover bloco para baixo"
                       >
                         <ArrowDown size={13} />
                       </button>
@@ -971,10 +1163,11 @@ export function WritingTab({
                       <button
                         type="button"
                         className="icon-button"
-                        onClick={() => setConfirmDeleteDoc(doc)}
-                        title="Apagar"
+                        onClick={() => void handleRemoveFromStructure(doc.id)}
+                        title="Tirar bloco apenas da Estrutura (não apaga o texto)"
+                        aria-label="Tirar bloco da Estrutura"
                       >
-                        <Trash2 size={13} />
+                        <X size={14} />
                       </button>
                     </div>
                   </div>
@@ -983,7 +1176,7 @@ export function WritingTab({
                     className="text-input"
                     value={doc.summary}
                     onChange={(e) => scheduleDocPatch(doc.id, { summary: e.target.value })}
-                    placeholder="Resumo curto do que acontece aqui..."
+                    placeholder="Resumo opcional deste bloco..."
                   />
 
                   {emotionStats.length > 0 && (
@@ -1010,54 +1203,119 @@ export function WritingTab({
           </div>
         )}
 
-        {/* Reuse Create + Export + Google Docs + Confirm modals */}
-        {showQuickFormatModal && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setShowQuickFormatModal(false)}
-        >
-          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header-sticky">
-              <h2 style={{ margin: 0, fontSize: "1.18rem" }}>Livro ou roteiro?</h2>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => setShowQuickFormatModal(false)}
-                aria-label="Fechar"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <p className="field-help" style={{ marginTop: 6 }}>
-              Escolha como quer começar — você pode trocar depois a qualquer momento.
-            </p>
-            <div className="new-doc-format-grid">
-              <button
-                type="button"
-                className="new-doc-format-card"
-                onClick={() => void handleQuickCreateWithFormat("prosa")}
-              >
-                <BookOpen size={20} className="accent-icon" />
-                <strong>Livro</strong>
-                <small>Texto corrido em prosa, sem botões de roteiro.</small>
-              </button>
-              <button
-                type="button"
-                className="new-doc-format-card"
-                onClick={() => void handleQuickCreateWithFormat("roteiro")}
-              >
-                <FileText size={20} className="accent-icon" />
-                <strong>Roteiro</strong>
-                <small>Peça de teatro com Personagem, Fala e Rubrica.</small>
-              </button>
+        {showSelectStructureModal && (
+          <div
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setShowSelectStructureModal(false)}
+          >
+            <div className="modal-panel is-fixed-shell" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header-sticky">
+                <div>
+                  <h2 style={{ margin: 0, fontSize: "1.15rem" }}>Selecionar textos da Estrutura</h2>
+                  <p className="field-help" style={{ marginTop: 4 }}>
+                    Os textos que já estavam mantêm a ordem atual; os novos entram no fim.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => setShowSelectStructureModal(false)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="modal-body-scroll">
+                <div className="structure-select-list">
+                  {docs.map((doc) => {
+                    const checked = structureSelectionDraft.includes(doc.id);
+                    return (
+                      <label key={doc.id} className="gdocs-preview-item">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const nextChecked = e.target.checked;
+                            setStructureSelectionDraft((prev) =>
+                              nextChecked ? [...prev, doc.id] : prev.filter((id) => id !== doc.id)
+                            );
+                          }}
+                        />
+                        <div className="gdocs-preview-item-body">
+                          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                            <strong>{doc.title}</strong>
+                            {doc.kind !== "sem_classificacao" && (
+                              <span className="entity-type-badge">
+                                {WRITING_DOC_KIND_LABELS[doc.kind]}
+                              </span>
+                            )}
+                            <small className="field-help">{doc.wordCount} palavras</small>
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="modal-actions modal-actions-sticky">
+                <button
+                  type="button"
+                  className="ghost-button"
+                  onClick={() => setShowSelectStructureModal(false)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={async () => {
+                    await saveStructureIds(structureSelectionDraft);
+                    setShowSelectStructureModal(false);
+                  }}
+                >
+                  <Check size={14} /> Aplicar ({structureSelectionDraft.length})
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {showCreateDocModal && renderCreateDocModal(parents)}
+        {showReadAllModal && (
+          <div className="structure-readall-overlay" role="dialog" aria-modal="true">
+            <div className="structure-readall-topbar">
+              <button
+                type="button"
+                className="tw-fullscreen-close-btn"
+                onClick={() => setShowReadAllModal(false)}
+                title="Fechar visualização inteira (Esc)"
+                aria-label="Fechar visualização inteira"
+              >
+                <X size={15} />
+              </button>
+              <strong>
+                Obra completa ({structureDocs.length} bloco{structureDocs.length === 1 ? "" : "s"} ·{" "}
+                {structureWords} palavras)
+              </strong>
+              <span className="field-help">Esc para voltar</span>
+            </div>
+
+            <div className="structure-readall-page">
+              {structureDocs.map((doc, idx) => (
+                <article key={doc.id} className="structure-readall-doc">
+                  <h3 className="structure-readall-doc-title">
+                    {idx + 1}. {doc.title}
+                  </h3>
+                  <div className="structure-readall-doc-body">
+                    {renderReadOnlyTipTapNodes(doc.contentJson.content)}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Reuse Export + Google Docs + Undo modals */}
         {showExportModal && renderExportModal()}
         {showGoogleDocsModal && (
           <GoogleDocsImportModal
@@ -1073,7 +1331,6 @@ export function WritingTab({
             onClose={() => setShowGoogleDocsModal(false)}
           />
         )}
-        {renderConfirmDeleteDocModal()}
         {renderUndoToast()}
       </section>
     );
@@ -1377,10 +1634,10 @@ export function WritingTab({
   }
 
   const parents = docs.filter((d) => d.kind !== "cena");
-  const goalPct =
-    activeDoc && activeDoc.dailyWordGoal > 0
-      ? Math.min(100, Math.round((activeDoc.wordCount / activeDoc.dailyWordGoal) * 100))
-      : 0;
+  const effectiveGoal = Math.max(1, goalDraft || activeDoc?.dailyWordGoal || 500);
+  const goalPct = activeDoc
+    ? Math.min(100, Math.round((activeDoc.wordCount / effectiveGoal) * 100))
+    : 0;
 
   return (
     <section className={`writing-root ${fullscreen ? "is-fullscreen" : ""}`}>
@@ -1391,22 +1648,29 @@ export function WritingTab({
         </div>
       )}
 
-      <div className={`writing-shell ${fullscreen || focusMode ? "is-zen-layout" : ""}`}>
-        {/* Barra lateral de documentos */}
-        {!fullscreen && (
+      <div
+        className={`writing-shell ${
+          fullscreen || focusMode || docs.length === 0 ? "is-zen-layout" : ""
+        } ${sidebarSide === "right" ? "is-sidebar-right" : ""}`}
+      >
+        {/* Barra lateral simples de textos (só aparece quando já existem textos) */}
+        {!fullscreen && docs.length > 0 && (
           <aside className="panel-card writing-sidebar">
             <div className="sessions-box-head">
-              <strong style={{ fontSize: "0.95rem" }}>
-                {isTeatro ? "Atos e Cenas" : isLivro ? "Capítulos e Cenas" : "Crônicas e Textos"}
-              </strong>
+              <strong style={{ fontSize: "0.95rem" }}>Textos</strong>
               <div style={{ display: "flex", gap: 6 }}>
                 <button
                   type="button"
                   className="ghost-button gm-mini-btn"
-                  onClick={() => setShowGoogleDocsModal(true)}
-                  title="Importar texto ou arquivo do Google Docs"
+                  onClick={toggleSidebarSide}
+                  title={
+                    sidebarSide === "left"
+                      ? "Mover lista para a direita"
+                      : "Mover lista para a esquerda"
+                  }
+                  aria-label="Mover lista de textos de lado"
                 >
-                  <FileUp size={14} />
+                  <ArrowLeftRight size={14} />
                 </button>
                 <button
                   type="button"
@@ -1511,19 +1775,20 @@ export function WritingTab({
         {/* Área principal da Máquina de Escrever */}
         <main className="panel-card writing-main-card">
           {!activeDoc ? (
-            <div className="sessions-empty-main">
-              <FileText size={30} className="accent-icon" />
-              <h3>Editor estilo máquina de escrever</h3>
-              <p className="field-help">
-                Escrita limpa com fonte monoespaçada, rolagem centralizada, modo foco, histórico de
-                versões e exportação para PDF e Word.
-              </p>
+            <div className="writing-empty-center">
               <button
                 type="button"
-                className="primary-button"
+                className="primary-button writing-big-new-btn"
                 onClick={() => setShowQuickFormatModal(true)}
               >
-                <Plus size={15} /> Novo
+                <Plus size={18} /> Novo
+              </button>
+              <button
+                type="button"
+                className="ghost-button gm-mini-btn"
+                onClick={() => setShowGoogleDocsModal(true)}
+              >
+                <FileUp size={14} /> Importar do Google Docs
               </button>
             </div>
           ) : (
@@ -1545,6 +1810,7 @@ export function WritingTab({
                   <button
                     type="button"
                     className={`tw-tool-btn ${activeMarks.bold ? "is-active" : ""}`}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editor?.chain().focus().toggleBold().run()}
                     title="Negrito (Ctrl+B)"
                   >
@@ -1553,6 +1819,7 @@ export function WritingTab({
                   <button
                     type="button"
                     className={`tw-tool-btn ${activeMarks.italic ? "is-active" : ""}`}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editor?.chain().focus().toggleItalic().run()}
                     title="Itálico (Ctrl+I)"
                   >
@@ -1561,6 +1828,7 @@ export function WritingTab({
                   <button
                     type="button"
                     className={`tw-tool-btn ${activeMarks.underline ? "is-active" : ""}`}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editor?.chain().focus().toggleUnderline().run()}
                     title="Sublinhado (Ctrl+U)"
                   >
@@ -1572,6 +1840,7 @@ export function WritingTab({
                   <button
                     type="button"
                     className={`tw-tool-btn ${activeMarks.textAlign === "left" ? "is-active" : ""}`}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editor?.chain().focus().setTextAlign("left").run()}
                     title="Alinhar à esquerda (Ctrl+Shift+L)"
                   >
@@ -1580,6 +1849,7 @@ export function WritingTab({
                   <button
                     type="button"
                     className={`tw-tool-btn ${activeMarks.textAlign === "center" ? "is-active" : ""}`}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editor?.chain().focus().setTextAlign("center").run()}
                     title="Centralizar texto (Ctrl+Shift+E)"
                   >
@@ -1588,6 +1858,7 @@ export function WritingTab({
                   <button
                     type="button"
                     className={`tw-tool-btn ${activeMarks.textAlign === "right" ? "is-active" : ""}`}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editor?.chain().focus().setTextAlign("right").run()}
                     title="Alinhar à direita (Ctrl+Shift+R)"
                   >
@@ -1596,6 +1867,7 @@ export function WritingTab({
                   <button
                     type="button"
                     className={`tw-tool-btn ${activeMarks.textAlign === "justify" ? "is-active" : ""}`}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editor?.chain().focus().setTextAlign("justify").run()}
                     title="Justificar texto (Ctrl+Shift+J)"
                   >
@@ -1620,6 +1892,7 @@ export function WritingTab({
                         className={`tw-tool-btn tw-script-btn ${
                           activeScriptRole === item.role ? "is-active" : ""
                         }`}
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => editor?.chain().focus().setScriptRole(item.role).run()}
                         title={`Formatar linha como ${item.label} (${item.hint})`}
                       >
@@ -1655,6 +1928,7 @@ export function WritingTab({
                   <button
                     type="button"
                     className="tw-tool-btn"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       const next = Math.max(0, activeFontSizeIdx - 1);
                       applyFontSize(FONT_SIZES[next], "selection");
@@ -1681,6 +1955,7 @@ export function WritingTab({
                   <button
                     type="button"
                     className="tw-tool-btn"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       const next = Math.min(FONT_SIZES.length - 1, activeFontSizeIdx + 1);
                       applyFontSize(FONT_SIZES[next], "selection");
@@ -1692,6 +1967,7 @@ export function WritingTab({
                   <button
                     type="button"
                     className="tw-tool-btn"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => applyFontSize(activeMarks.fontSizePx, "all")}
                     title="Aplicar este tamanho de fonte no texto inteiro"
                   >
@@ -1702,6 +1978,7 @@ export function WritingTab({
                     <button
                       type="button"
                       className={`tw-tool-btn ${showColorPicker ? "is-active" : ""}`}
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => setShowColorPicker((prev) => !prev)}
                       title="Cor da fonte (Alt+C)"
                     >
@@ -1718,6 +1995,7 @@ export function WritingTab({
                               backgroundColor: c.hex || "var(--text-primary)",
                             }}
                             title={c.label}
+                            onMouseDown={(e) => e.preventDefault()}
                             onClick={() => {
                               if (!c.hex) {
                                 editor?.chain().focus().unsetColor().run();
@@ -1798,22 +2076,6 @@ export function WritingTab({
                   >
                     <Download size={14} /> Exportar
                   </button>
-
-                  <label className="tw-meta-inline">
-                    <span>Meta:</span>
-                    <input
-                      type="number"
-                      min={50}
-                      step={50}
-                      className="text-input"
-                      value={goalDraft}
-                      onChange={(e) => {
-                        const val = Math.max(50, Number.parseInt(e.target.value, 10) || 500);
-                        setGoalDraft(val);
-                        scheduleDocPatch(activeDoc.id, { dailyWordGoal: val });
-                      }}
-                    />
-                  </label>
                 </div>
               )}
 
@@ -2023,9 +2285,9 @@ export function WritingTab({
                     >
                       <option value="sem_classificacao">Sem classificação</option>
                       <option value="capitulo">Capítulo</option>
-                      <option value="ato">Ato</option>
                       <option value="cena">Cena</option>
                       <option value="anotacao">Anotação</option>
+                      {activeDoc.kind === "ato" && <option value="ato">Ato</option>}
                       {activeDoc.kind === "cronica" && (
                         <option value="cronica">Crônica / Lore</option>
                       )}
@@ -2053,6 +2315,7 @@ export function WritingTab({
                     <button
                       type="button"
                       className={editor.isActive("bold") ? "is-active" : ""}
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => editor.chain().focus().toggleBold().run()}
                     >
                       N
@@ -2060,6 +2323,7 @@ export function WritingTab({
                     <button
                       type="button"
                       className={editor.isActive("italic") ? "is-active" : ""}
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => editor.chain().focus().toggleItalic().run()}
                     >
                       I
@@ -2067,6 +2331,7 @@ export function WritingTab({
                     <button
                       type="button"
                       className={editor.isActive("underline") ? "is-active" : ""}
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => editor.chain().focus().toggleUnderline().run()}
                     >
                       S
@@ -2075,6 +2340,7 @@ export function WritingTab({
                     <button
                       type="button"
                       title="Diminuir fonte destas palavras"
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
                         const idx = FONT_SIZES.indexOf(activeMarks.fontSizePx);
                         const next = idx > 0 ? FONT_SIZES[idx - 1] : Math.max(12, activeMarks.fontSizePx - 2);
@@ -2086,6 +2352,7 @@ export function WritingTab({
                     <button
                       type="button"
                       title="Aumentar fonte destas palavras"
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
                         const idx = FONT_SIZES.indexOf(activeMarks.fontSizePx);
                         const next =
@@ -2106,6 +2373,7 @@ export function WritingTab({
                             type="button"
                             title={`Marcar como ${em.name}`}
                             className="tw-bubble-em-dot"
+                            onMouseDown={(e) => e.preventDefault()}
                             onClick={() =>
                               editor
                                 .chain()
@@ -2127,6 +2395,7 @@ export function WritingTab({
                         <button
                           type="button"
                           title="Remover emoção"
+                          onMouseDown={(e) => e.preventDefault()}
                           onClick={() => editor.chain().focus().unsetEmotion().run()}
                         >
                           <X size={12} />
@@ -2149,7 +2418,19 @@ export function WritingTab({
                   } as React.CSSProperties
                 }
               >
-                <div className="typewriter-paper-page">
+                <div
+                  className="typewriter-paper-page"
+                  onMouseDown={(e) => {
+                    if (
+                      editor &&
+                      !editor.isDestroyed &&
+                      !(e.target as HTMLElement | null)?.closest(".ProseMirror")
+                    ) {
+                      e.preventDefault();
+                      editor.commands.focus();
+                    }
+                  }}
+                >
                   <EditorContent editor={editor} />
                 </div>
               </div>

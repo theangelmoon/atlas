@@ -211,6 +211,8 @@ export interface WorldRepository {
 
   // Escrita (Máquina de escrever, Teatro, Livro, Emoções e Exportação PDF/Word)
   listWritingDocuments(worldId: string): Promise<WritingDocument[]>;
+  getWritingStructure(worldId: string): Promise<string[]>;
+  updateWritingStructure(worldId: string, docIds: string[]): Promise<string[]>;
   createWritingDocument(
     worldId: string,
     input: CreateWritingDocumentInput

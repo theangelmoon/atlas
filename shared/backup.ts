@@ -68,6 +68,7 @@ export interface WorldExportBundle {
   gmScreen: GmScreenState;
   writingDocuments?: WritingDocument[];
   emotionTags?: EmotionTag[];
+  structureDocIds?: string[];
 }
 
 const ENTITY_EXPORT_ORDER: EntityType[] = ["local", "casa", "personagem", "item", "evento"];

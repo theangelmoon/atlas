@@ -551,6 +551,20 @@ export function listWritingDocuments(worldId: string): Promise<{ documents: Writ
   return request(`/api/worlds/${encodeURIComponent(worldId)}/writing`);
 }
 
+export function getWritingStructure(worldId: string): Promise<{ docIds: string[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/writing-structure`);
+}
+
+export function updateWritingStructure(
+  worldId: string,
+  docIds: string[]
+): Promise<{ docIds: string[] }> {
+  return request(`/api/worlds/${encodeURIComponent(worldId)}/writing-structure`, {
+    method: "PUT",
+    body: JSON.stringify({ docIds }),
+  });
+}
+
 export function createWritingDocument(
   worldId: string,
   input: CreateWritingDocumentInput
