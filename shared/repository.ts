@@ -207,6 +207,7 @@ export interface WorldRepository {
     worldId: string,
     format: ExportFormat
   ): Promise<{ fileName: string; mimeType: string; content: string | Buffer }>;
+  importWorldFromJson(rawBundle: unknown): Promise<WorldSummary>;
 
   // Escrita (Máquina de escrever, Teatro, Livro, Emoções e Exportação PDF/Word)
   listWritingDocuments(worldId: string): Promise<WritingDocument[]>;

@@ -5053,7 +5053,7 @@ code {
 }
 
 .typewriter-paper-scroll.is-typewriter-scroll {
-  padding-top: 28vh;
+  padding-top: 24px;
   padding-bottom: 34vh;
 }
 
@@ -5726,6 +5726,109 @@ code {
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+}
+
+/* Bloco A: Modo escrita focado, botão Ferramentas, novo texto Livro/Roteiro */
+.tw-fullscreen-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tw-fullscreen-close-btn:hover {
+  border-color: var(--accent-blue);
+  color: var(--accent-blue);
+}
+
+.tw-tools-drawer {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tw-doc-inline-selects {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tw-mini-select {
+  width: auto;
+  min-height: 28px;
+  padding: 2px 24px 2px 8px;
+  font-size: 0.78rem;
+}
+
+.tw-meta-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.tw-meta-inline .text-input {
+  width: 76px;
+  min-height: 28px;
+  padding: 2px 6px;
+  font-size: 0.78rem;
+}
+
+.new-doc-format-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.new-doc-format-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.new-doc-format-card:hover {
+  border-color: var(--accent-blue);
+  transform: translateY(-1px);
+}
+
+.new-doc-format-card small {
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.backup-import-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-subtle);
+  background: var(--bg-input);
 }
 
 

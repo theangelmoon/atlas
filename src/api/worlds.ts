@@ -12,13 +12,7 @@ import type {
   GoogleDocsPreviewRequest,
   GoogleDocsPreviewResult,
 } from "../../shared/googleDocsImport";
-import type {
-  BackupConfig,
-  BackupOverview,
-  BackupSnapshotEntry,
-  ExportFormat,
-  UpdateBackupConfigInput,
-} from "../../shared/backup";
+import type { BackupConfig, BackupOverview, BackupSnapshotEntry, ExportFormat, UpdateBackupConfigInput, WorldExportBundle } from "../../shared/backup";
 import type {
   CreateEmotionInput,
   CreateWritingDocumentInput,
@@ -544,6 +538,13 @@ export function restoreBackupSnapshot(fileName: string): Promise<WorldSummary> {
 
 export function getWorldExportUrl(worldId: string, format: ExportFormat): string {
   return `/api/worlds/${encodeURIComponent(worldId)}/export?format=${encodeURIComponent(format)}`;
+}
+
+export function importWorldFromJson(bundle: WorldExportBundle | unknown): Promise<WorldSummary> {
+  return request("/api/worlds/import-json", {
+    method: "POST",
+    body: JSON.stringify(bundle),
+  });
 }
 
 export function listWritingDocuments(worldId: string): Promise<{ documents: WritingDocument[] }> {

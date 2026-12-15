@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   Check,
   Database,
   Download,
   FileCode2,
   FileText,
+  FileUp,
   FolderSync,
   HardDriveDownload,
   History,
@@ -15,6 +16,7 @@ import {
 import {
   getBackupOverview,
   getWorldExportUrl,
+  importWorldFromJson,
   restoreBackupSnapshot,
   runBackupNow,
   updateBackupConfig,
@@ -191,6 +193,27 @@ export function BackupAndExportModal({
     }
   }
 
+  async function handleJsonImportFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      setSaving(true);
+      setError(null);
+      const raw = await file.text();
+      const parsed = JSON.parse(raw) as unknown;
+      const imported = await importWorldFromJson(parsed);
+      setNotice(
+        `Projeto "${imported.name}" importado do JSON preservando textos, formato e classificação!`
+      );
+      await onWorldRestored?.(imported);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao importar arquivo JSON.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
       <div
@@ -272,9 +295,30 @@ export function BackupAndExportModal({
                   </a>
                 ))}
               </div>
+              <div className="backup-import-box" style={{ marginTop: 14 }}>
+                <div>
+                  <strong>Importar projeto de arquivo JSON</strong>
+                  <p className="field-help" style={{ marginTop: 2 }}>
+                    Cria uma cópia restaurada a partir de um <code>.json</code> exportado do Atlas,
+                    preservando textos, formato (Livro ou Roteiro) e classificação sem apagar o projeto
+                    atual.
+                  </p>
+                </div>
+                <label className="ghost-button" style={{ cursor: "pointer", flexShrink: 0 }}>
+                  <FileUp size={14} /> Selecionar .json
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    style={{ display: "none" }}
+                    disabled={saving}
+                    onChange={(e) => void handleJsonImportFile(e)}
+                  />
+                </label>
+              </div>
               <p className="field-help" style={{ marginTop: 12 }}>
-                Dica: na <strong>Etapa 10</strong>, junto com o editor estilo máquina de escrever,
-                entra também a exportação direta em <strong>PDF</strong> e <strong>Word (.docx)</strong>.
+                Dica: para exportar capítulos ou roteiro formatado em <strong>PDF</strong> ou{" "}
+                <strong>Word (.docx)</strong>, abra a aba <strong>Escrita</strong> e clique em{" "}
+                <strong>Ferramentas &gt; Exportar</strong>.
               </p>
             </div>
           ) : loading && !overview ? (

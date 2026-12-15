@@ -58,6 +58,7 @@ import {
   countWords,
   createEmptyTipTapDoc,
   extractPlainTextFromTipTap,
+  resolveWritingDocFormat,
   stripEmotionFromTipTapDoc,
   syncEmotionInTipTapDoc,
   type CreateEmotionInput,
@@ -67,6 +68,7 @@ import {
   type EmotionTag,
   type UpdateEmotionInput,
   type UpdateWritingDocumentInput,
+  type WritingDocFormat,
   type WritingDocKind,
   type WritingDocument,
   type WritingJsonContent,
@@ -82,7 +84,9 @@ import type {
 } from "../shared/repository.js";
 import {
   BUILT_IN_QUICK_CREATURE_TEMPLATES,
+  DEFAULT_GM_PANEL_ORDER,
   createDefaultGmScreenState,
+  createDefaultPanelSizes,
   formatQuickCreatureAsEntityNotes,
   formatQuickCreatureAsEntitySummary,
   normalizePanelOrder,
@@ -302,6 +306,7 @@ interface WritingDocumentRow {
   id: string;
   parent_id: string | null;
   kind: string;
+  format?: string;
   title: string;
   summary: string;
   sort_order: number;
@@ -594,6 +599,7 @@ function initAndMigrateSchema(db: DatabaseSync): void {
       id TEXT PRIMARY KEY,
       parent_id TEXT,
       kind TEXT NOT NULL DEFAULT 'capitulo',
+      format TEXT NOT NULL DEFAULT '',
       title TEXT NOT NULL,
       summary TEXT NOT NULL DEFAULT '',
       sort_order INTEGER NOT NULL DEFAULT 0,
@@ -666,6 +672,10 @@ function initAndMigrateSchema(db: DatabaseSync): void {
 
   if (!hasColumn(db, "world_meta", "visual_style")) {
     db.exec(`ALTER TABLE world_meta ADD COLUMN visual_style TEXT NOT NULL DEFAULT '';`);
+  }
+
+  if (!hasColumn(db, "writing_documents", "format")) {
+    db.exec(`ALTER TABLE writing_documents ADD COLUMN format TEXT NOT NULL DEFAULT '';`);
   }
 
   const row = db
@@ -3638,17 +3648,29 @@ export class SqliteWorldRepository implements WorldRepository {
   }
 
   async getWorldExportBundle(worldId: string): Promise<WorldExportBundle> {
-    const [world, entities, relations, maps, sheets, sessions, quickCaptures, gmScreen] =
-      await Promise.all([
-        this.getWorld(worldId),
-        this.listEntities(worldId),
-        this.listRelations(worldId),
-        this.listMaps(worldId),
-        this.listSheets(worldId),
-        this.listSessions(worldId),
-        this.listQuickCaptures(worldId),
-        this.getGmScreenState(worldId),
-      ]);
+    const [
+      world,
+      entities,
+      relations,
+      maps,
+      sheets,
+      sessions,
+      quickCaptures,
+      gmScreen,
+      writingDocuments,
+      emotionTags,
+    ] = await Promise.all([
+      this.getWorld(worldId),
+      this.listEntities(worldId),
+      this.listRelations(worldId),
+      this.listMaps(worldId),
+      this.listSheets(worldId),
+      this.listSessions(worldId),
+      this.listQuickCaptures(worldId),
+      this.getGmScreenState(worldId),
+      this.listWritingDocuments(worldId),
+      this.listEmotions(worldId),
+    ]);
 
     if (!world) {
       throw new Error("Projeto não encontrado.");
@@ -3665,7 +3687,248 @@ export class SqliteWorldRepository implements WorldRepository {
       sessions,
       quickCaptures,
       gmScreen,
+      writingDocuments,
+      emotionTags,
     };
+  }
+
+  async importWorldFromJson(rawBundle: unknown): Promise<WorldSummary> {
+    this.ensureDirs();
+    const bundle = rawBundle as Partial<WorldExportBundle> | null;
+    if (!bundle || typeof bundle !== "object" || !bundle.world || !bundle.world.name?.trim()) {
+      throw new Error("Arquivo JSON inválido ou não corresponde a um projeto do Atlas.");
+    }
+
+    const now = new Date().toISOString();
+    const srcWorld = bundle.world;
+    const requestedId =
+      typeof srcWorld.id === "string" && UUID_RE.test(srcWorld.id) ? srcWorld.id : null;
+    const newWorldId =
+      requestedId && !this.requireWorldFile(requestedId) ? requestedId : crypto.randomUUID();
+    const filePath = path.join(this.worldsDir, `${newWorldId}.sqlite`);
+    const kind = normalizeKind(srcWorld.kind);
+    const coverPreset = normalizeCoverPreset(srcWorld.coverPreset);
+    const enabledTabs = Array.isArray(srcWorld.enabledTabs)
+      ? srcWorld.enabledTabs
+      : DEFAULT_TABS_BY_KIND[kind];
+
+    withWorldDb(filePath, (db) => {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const coverAssetId = saveImageAsset(db, srcWorld.coverImage ?? null, null);
+        db.prepare(
+          `INSERT INTO world_meta (
+            id, world_id, name, tagline, visual_style, kind, cover_preset, cover_asset_id, cover_image, enabled_tabs_json, created_at, updated_at
+          ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
+        ).run(
+          newWorldId,
+          srcWorld.name.trim(),
+          (srcWorld.tagline ?? "").trim(),
+          (srcWorld.visualStyle ?? "").trim(),
+          kind,
+          coverPreset,
+          coverAssetId,
+          JSON.stringify(enabledTabs),
+          srcWorld.createdAt || now,
+          now
+        );
+
+        const validEntityIds = new Set<string>();
+        const insertEnt = db.prepare(
+          `INSERT OR REPLACE INTO entities (id, type, name, summary, image_asset_id, data_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const ent of bundle.entities ?? []) {
+          const eid = typeof ent.id === "string" && UUID_RE.test(ent.id) ? ent.id : crypto.randomUUID();
+          validEntityIds.add(eid);
+          insertEnt.run(
+            eid,
+            normalizeEntityType(ent.type),
+            (ent.name || "Sem nome").trim(),
+            ent.summary ?? "",
+            null,
+            JSON.stringify(ent.data ?? {}),
+            ent.createdAt || now,
+            ent.updatedAt || now
+          );
+        }
+
+        const insertRel = db.prepare(
+          `INSERT OR REPLACE INTO relations (id, from_entity_id, to_entity_id, relation_type, notes, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const rel of bundle.relations ?? []) {
+          if (!validEntityIds.has(rel.fromEntityId) || !validEntityIds.has(rel.toEntityId)) continue;
+          const rid = typeof rel.id === "string" && UUID_RE.test(rel.id) ? rel.id : crypto.randomUUID();
+          insertRel.run(
+            rid,
+            rel.fromEntityId,
+            rel.toEntityId,
+            (rel.relationType || "ligada_a").trim(),
+            rel.notes ?? "",
+            rel.createdAt || now,
+            rel.updatedAt || now
+          );
+        }
+
+        const insertSheet = db.prepare(
+          `INSERT OR REPLACE INTO character_sheets (
+            id, name, role, system_name, entity_id, image_asset_id, portrait_crop_json, sections_json, story_sections_json, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`
+        );
+        for (const sh of bundle.sheets ?? []) {
+          const sid = typeof sh.id === "string" && UUID_RE.test(sh.id) ? sh.id : crypto.randomUUID();
+          insertSheet.run(
+            sid,
+            (sh.name || "Sem nome").trim(),
+            normalizeSheetRole(sh.role),
+            sh.systemName || "Personalizado",
+            sh.entityId && validEntityIds.has(sh.entityId) ? sh.entityId : null,
+            JSON.stringify(sh.portraitCrop ?? { color: "#22a2e0", scale: 1, x: 0, y: 0 }),
+            JSON.stringify(sh.sections ?? []),
+            JSON.stringify(sh.storySections ?? []),
+            sh.createdAt || now,
+            sh.updatedAt || now
+          );
+        }
+
+        const validSessionIds = new Set<string>();
+        const insertSess = db.prepare(
+          `INSERT OR REPLACE INTO sessions (
+            id, session_number, title, played_date, summary, content, hooks_text, mood_tags_json, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const sess of bundle.sessions ?? []) {
+          const sid = typeof sess.id === "string" && UUID_RE.test(sess.id) ? sess.id : crypto.randomUUID();
+          validSessionIds.add(sid);
+          insertSess.run(
+            sid,
+            sess.sessionNumber ?? null,
+            (sess.title || "Sessão").trim(),
+            sess.playedDate ?? "",
+            sess.summary ?? "",
+            sess.content ?? "",
+            sess.hooksText ?? "",
+            JSON.stringify(sess.moodTags ?? []),
+            sess.createdAt || now,
+            sess.updatedAt || now
+          );
+        }
+
+        const insertCap = db.prepare(
+          `INSERT OR REPLACE INTO quick_captures (
+            id, text, category, pinned, session_id, linked_entity_id, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const cap of bundle.quickCaptures ?? []) {
+          const cid = typeof cap.id === "string" && UUID_RE.test(cap.id) ? cap.id : crypto.randomUUID();
+          insertCap.run(
+            cid,
+            cap.text ?? "",
+            normalizeQuickCaptureCategory(cap.category),
+            cap.pinned ? 1 : 0,
+            cap.sessionId && validSessionIds.has(cap.sessionId) ? cap.sessionId : null,
+            cap.linkedEntityId && validEntityIds.has(cap.linkedEntityId) ? cap.linkedEntityId : null,
+            cap.createdAt || now,
+            cap.updatedAt || now
+          );
+        }
+
+        if (bundle.emotionTags && bundle.emotionTags.length > 0) {
+          const insertEmo = db.prepare(
+            `INSERT OR REPLACE INTO emotion_tags (id, name, color, is_default, sort_order, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
+          );
+          bundle.emotionTags.forEach((em, idx) => {
+            const emId = typeof em.id === "string" && UUID_RE.test(em.id) ? em.id : crypto.randomUUID();
+            insertEmo.run(
+              emId,
+              em.name || "Emoção",
+              em.color || "#22a2e0",
+              em.isDefault ? 1 : 0,
+              em.sortOrder ?? idx,
+              em.createdAt || now,
+              em.updatedAt || now
+            );
+          });
+          db.prepare(
+            `INSERT OR REPLACE INTO writing_meta_flags (flag_key, flag_value) VALUES ('emotions_seeded', '1')`
+          ).run();
+        }
+
+        if (bundle.writingDocuments && bundle.writingDocuments.length > 0) {
+          const docIdMap = new Map<string, string>();
+          for (const d of bundle.writingDocuments) {
+            const did = typeof d.id === "string" && UUID_RE.test(d.id) ? d.id : crypto.randomUUID();
+            docIdMap.set(d.id, did);
+          }
+          const insertDoc = db.prepare(
+            `INSERT OR REPLACE INTO writing_documents (
+              id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          );
+          bundle.writingDocuments.forEach((doc, idx) => {
+            const did = docIdMap.get(doc.id) ?? crypto.randomUUID();
+            const parentId = doc.parentId ? docIdMap.get(doc.parentId) ?? null : null;
+            const safeContent = doc.contentJson?.type === "doc" ? doc.contentJson : createEmptyTipTapDoc();
+            const plain = doc.plainText ?? extractPlainTextFromTipTap(safeContent);
+            const fmt = resolveWritingDocFormat(doc.format, kind);
+            insertDoc.run(
+              did,
+              parentId,
+              normalizeWritingDocKind(doc.kind),
+              fmt,
+              (doc.title || "Sem título").trim(),
+              doc.summary ?? "",
+              doc.sortOrder ?? idx,
+              JSON.stringify(safeContent),
+              plain,
+              doc.wordCount ?? countWords(plain),
+              Math.max(50, Math.trunc(Number(doc.dailyWordGoal) || 500)),
+              doc.createdAt || now,
+              doc.updatedAt || now
+            );
+          });
+        }
+
+        if (bundle.gmScreen) {
+          const gm = bundle.gmScreen;
+          db.prepare(
+            `INSERT OR REPLACE INTO gm_screen_state (
+              id, location_entity_ids_json, recent_location_entity_ids_json, situation_text, situation_tags_json,
+              pinned_sheet_ids_json, sheet_conditions_json, quick_creatures_json, initiative_round,
+              initiative_active_index, initiative_entries_json, quick_notes, panel_order_json, panel_sizes_json,
+              narration_mode, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).run(
+            typeof gm.id === "string" && UUID_RE.test(gm.id) ? gm.id : crypto.randomUUID(),
+            JSON.stringify(gm.locationEntityIds ?? []),
+            JSON.stringify(gm.recentLocationEntityIds ?? []),
+            gm.situationText ?? "",
+            JSON.stringify(gm.situationTags ?? []),
+            JSON.stringify(gm.pinnedSheetIds ?? []),
+            JSON.stringify(gm.sheetConditions ?? {}),
+            JSON.stringify(gm.quickCreatures ?? []),
+            gm.initiativeRound ?? 1,
+            gm.initiativeActiveIndex ?? 0,
+            JSON.stringify(gm.initiativeEntries ?? []),
+            gm.quickNotes ?? "",
+            JSON.stringify(gm.panelOrder ?? DEFAULT_GM_PANEL_ORDER),
+            JSON.stringify(gm.panelSizes ?? createDefaultPanelSizes()),
+            gm.narrationMode ? 1 : 0,
+            gm.createdAt || now,
+            gm.updatedAt || now
+          );
+        }
+
+        db.exec("COMMIT");
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
+    });
+
+    return readWorldSummaryFromFile(filePath);
   }
 
   async exportWorldFile(
@@ -3720,14 +3983,15 @@ export class SqliteWorldRepository implements WorldRepository {
     }
 
     return withWorldDb(filePath, (db) => {
+      const worldKind = readWorldKindFromDb(db);
       const rows = db
         .prepare(
-          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents
            ORDER BY sort_order ASC, created_at ASC`
         )
         .all() as unknown as WritingDocumentRow[];
-      return rows.map(mapWritingDocumentRow);
+      return rows.map((r) => mapWritingDocumentRow(r, worldKind));
     });
   }
 
@@ -3753,6 +4017,8 @@ export class SqliteWorldRepository implements WorldRepository {
     const kind = normalizeWritingDocKind(input.kind);
 
     return withWorldDb(filePath, (db) => {
+      const worldKind = readWorldKindFromDb(db);
+      const format = resolveWritingDocFormat(input.format, worldKind);
       const maxOrderRow = db
         .prepare(`SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM writing_documents`)
         .get() as { max_order: number } | undefined;
@@ -3761,12 +4027,13 @@ export class SqliteWorldRepository implements WorldRepository {
 
       db.prepare(
         `INSERT INTO writing_documents (
-           id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         id,
         input.parentId && UUID_RE.test(input.parentId) ? input.parentId : null,
         kind,
+        format,
         trimmedTitle,
         (input.summary ?? "").trim(),
         sortOrder,
@@ -3781,11 +4048,11 @@ export class SqliteWorldRepository implements WorldRepository {
       db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
       const row = db
         .prepare(
-          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents WHERE id = ?`
         )
         .get(id) as unknown as WritingDocumentRow;
-      return mapWritingDocumentRow(row);
+      return mapWritingDocumentRow(row, worldKind);
     });
   }
 
@@ -3799,24 +4066,28 @@ export class SqliteWorldRepository implements WorldRepository {
     const safeId = assertValidUuid(docId, "documento de escrita");
 
     return withWorldDb(filePath, (db) => {
+      const worldKind = readWorldKindFromDb(db);
       const current = db
         .prepare(
-          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents WHERE id = ?`
         )
         .get(safeId) as unknown as WritingDocumentRow | undefined;
       if (!current) return null;
 
-      const mapped = mapWritingDocumentRow(current);
+      const mapped = mapWritingDocumentRow(current, worldKind);
       const nextContent = input.contentJson ?? mapped.contentJson;
       const nextPlain = extractPlainTextFromTipTap(nextContent);
       const nextWordCount = countWords(nextPlain);
+      const nextFormat =
+        input.format !== undefined ? normalizeWritingDocFormat(input.format, worldKind) : mapped.format;
       const now = new Date().toISOString();
 
       db.prepare(
         `UPDATE writing_documents SET
            parent_id = ?,
            kind = ?,
+           format = ?,
            title = ?,
            summary = ?,
            sort_order = ?,
@@ -3829,6 +4100,7 @@ export class SqliteWorldRepository implements WorldRepository {
       ).run(
         input.parentId !== undefined ? input.parentId : mapped.parentId,
         input.kind !== undefined ? normalizeWritingDocKind(input.kind) : mapped.kind,
+        nextFormat,
         input.title !== undefined ? input.title.trim() || mapped.title : mapped.title,
         input.summary !== undefined ? input.summary.trim() : mapped.summary,
         input.sortOrder !== undefined ? Math.trunc(input.sortOrder) : mapped.sortOrder,
@@ -3845,11 +4117,11 @@ export class SqliteWorldRepository implements WorldRepository {
       db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
       const row = db
         .prepare(
-          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents WHERE id = ?`
         )
         .get(safeId) as unknown as WritingDocumentRow;
-      return mapWritingDocumentRow(row);
+      return mapWritingDocumentRow(row, worldKind);
     });
   }
 
@@ -3860,6 +4132,7 @@ export class SqliteWorldRepository implements WorldRepository {
     }
 
     return withWorldDb(filePath, (db) => {
+      const worldKind = readWorldKindFromDb(db);
       const now = new Date().toISOString();
       orderedIds.forEach((docId, index) => {
         if (UUID_RE.test(docId)) {
@@ -3872,12 +4145,12 @@ export class SqliteWorldRepository implements WorldRepository {
 
       const rows = db
         .prepare(
-          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents
            ORDER BY sort_order ASC, created_at ASC`
         )
         .all() as unknown as WritingDocumentRow[];
-      return rows.map(mapWritingDocumentRow);
+      return rows.map((r) => mapWritingDocumentRow(r, worldKind));
     });
   }
 
@@ -3887,15 +4160,16 @@ export class SqliteWorldRepository implements WorldRepository {
     const safeId = assertValidUuid(docId, "documento de escrita");
 
     return withWorldDb(filePath, (db) => {
+      const worldKind = readWorldKindFromDb(db);
       const current = db
         .prepare(
-          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents WHERE id = ?`
         )
         .get(safeId) as unknown as WritingDocumentRow | undefined;
       if (!current) return null;
 
-      const snapshot = mapWritingDocumentRow(current);
+      const snapshot = mapWritingDocumentRow(current, worldKind);
       db.prepare(`DELETE FROM writing_documents WHERE id = ?`).run(safeId);
       db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(new Date().toISOString());
       return snapshot;
@@ -3914,14 +4188,17 @@ export class SqliteWorldRepository implements WorldRepository {
     const now = new Date().toISOString();
 
     return withWorldDb(filePath, (db) => {
+      const worldKind = readWorldKindFromDb(db);
+      const format = resolveWritingDocFormat(snapshot.format, worldKind);
       db.prepare(
         `INSERT OR REPLACE INTO writing_documents (
-           id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         safeId,
         snapshot.parentId,
         normalizeWritingDocKind(snapshot.kind),
+        format,
         snapshot.title,
         snapshot.summary ?? "",
         snapshot.sortOrder ?? 0,
@@ -3936,11 +4213,11 @@ export class SqliteWorldRepository implements WorldRepository {
       db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
       const row = db
         .prepare(
-          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents WHERE id = ?`
         )
         .get(safeId) as unknown as WritingDocumentRow;
-      return mapWritingDocumentRow(row);
+      return mapWritingDocumentRow(row, worldKind);
     });
   }
 
@@ -4058,11 +4335,11 @@ export class SqliteWorldRepository implements WorldRepository {
 
       const docRow = db
         .prepare(
-          `SELECT id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents WHERE id = ?`
         )
         .get(safeDocId) as unknown as WritingDocumentRow;
-      return mapWritingDocumentRow(docRow);
+      return mapWritingDocumentRow(docRow, readWorldKindFromDb(db));
     });
   }
 
@@ -4644,10 +4921,12 @@ export class SqliteWorldRepository implements WorldRepository {
           tempDocToUuid.set(doc.tempId, newId);
         }
 
+        const worldKind = readWorldKindFromDb(db);
+        const docFormat: WritingDocFormat = worldKind === "teatro" ? "roteiro" : "prosa";
         const insertDoc = db.prepare(
           `INSERT INTO writing_documents (
-            id, parent_id, kind, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         );
 
         for (const doc of input.documents ?? []) {
@@ -4662,6 +4941,7 @@ export class SqliteWorldRepository implements WorldRepository {
             docId,
             parentId,
             kind,
+            docFormat,
             (doc.title || "Sem título").trim(),
             (doc.summary || "").trim(),
             nextOrder++,
@@ -4891,23 +5171,43 @@ function mapQuickCaptureRow(row: QuickCaptureRow): QuickCaptureNote {
   };
 }
 
+function readWorldKindFromDb(db: DatabaseSync): WorldKind {
+  const row = db.prepare(`SELECT kind FROM world_meta WHERE id = 1`).get() as
+    | { kind: string }
+    | undefined;
+  return normalizeKind(row?.kind);
+}
+
+function normalizeWritingDocFormat(
+  raw: string | undefined,
+  worldKind: WorldKind
+): WritingDocFormat {
+  return resolveWritingDocFormat(raw, worldKind);
+}
+
 function normalizeWritingDocKind(raw: string | undefined): WritingDocKind {
   switch (raw) {
+    case "sem_classificacao":
     case "ato":
     case "cena":
     case "cronica":
     case "nota":
+    case "anotacao":
       return raw;
     default:
       return "capitulo";
   }
 }
 
-function mapWritingDocumentRow(row: WritingDocumentRow): WritingDocument {
+function mapWritingDocumentRow(
+  row: WritingDocumentRow,
+  worldKind: WorldKind = "livro"
+): WritingDocument {
   return {
     id: row.id,
     parentId: row.parent_id ?? null,
     kind: normalizeWritingDocKind(row.kind),
+    format: resolveWritingDocFormat(row.format, worldKind),
     title: row.title,
     summary: row.summary ?? "",
     sortOrder: Number(row.sort_order ?? 0),

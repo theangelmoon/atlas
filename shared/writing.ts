@@ -1,14 +1,40 @@
-export type WritingDocKind = "capitulo" | "ato" | "cena" | "cronica" | "nota";
+export type WritingDocKind =
+  | "sem_classificacao"
+  | "capitulo"
+  | "ato"
+  | "cena"
+  | "cronica"
+  | "nota"
+  | "anotacao";
+
+export type WritingDocFormat = "prosa" | "roteiro";
+
+export const WRITING_DOC_FORMAT_LABELS: Record<WritingDocFormat, string> = {
+  prosa: "Livro",
+  roteiro: "Roteiro",
+};
 
 export type ScriptBlockRole = "normal" | "personagem" | "fala" | "rubrica";
 
 export const WRITING_DOC_KIND_LABELS: Record<WritingDocKind, string> = {
+  sem_classificacao: "Sem classificação",
   capitulo: "Capítulo",
   ato: "Ato",
   cena: "Cena",
   cronica: "Crônica / Lore",
   nota: "Texto livre",
+  anotacao: "Anotação",
 };
+
+export function resolveWritingDocFormat(
+  rawFormat: string | null | undefined,
+  worldKind: "rpg" | "teatro" | "livro" = "livro"
+): WritingDocFormat {
+  if (rawFormat === "prosa" || rawFormat === "roteiro") {
+    return rawFormat;
+  }
+  return worldKind === "teatro" ? "roteiro" : "prosa";
+}
 
 export interface EmotionTag {
   id: string;
@@ -52,6 +78,7 @@ export interface WritingDocument {
   id: string;
   parentId: string | null;
   kind: WritingDocKind;
+  format: WritingDocFormat;
   title: string;
   summary: string;
   sortOrder: number;
@@ -66,6 +93,7 @@ export interface WritingDocument {
 export interface CreateWritingDocumentInput {
   parentId?: string | null;
   kind?: WritingDocKind;
+  format?: WritingDocFormat;
   title: string;
   summary?: string;
   sortOrder?: number;
@@ -76,6 +104,7 @@ export interface CreateWritingDocumentInput {
 export interface UpdateWritingDocumentInput {
   parentId?: string | null;
   kind?: WritingDocKind;
+  format?: WritingDocFormat;
   title?: string;
   summary?: string;
   sortOrder?: number;

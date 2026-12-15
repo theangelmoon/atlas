@@ -747,6 +747,17 @@ export async function createAtlasServer(
     }
   });
 
+  app.post("/api/worlds/import-json", async (req, res) => {
+    try {
+      const world = await repo.importWorldFromJson(req.body);
+      res.status(201).json(world);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Erro ao importar projeto de JSON.",
+      });
+    }
+  });
+
   // Escrita, histórico de versões, emoções e exportação PDF/Word
   app.get("/api/worlds/:id/writing", async (req, res) => {
     try {

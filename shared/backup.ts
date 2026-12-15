@@ -1,6 +1,7 @@
 import type { GmScreenState } from "./gmScreen.js";
 import type { CharacterSheet } from "./sheets.js";
 import type { QuickCaptureNote, SessionLog } from "./sessions.js";
+import type { EmotionTag, WritingDocument } from "./writing.js";
 import {
   ENTITY_TYPE_LABELS,
   RELATION_KIND_INFO,
@@ -65,6 +66,8 @@ export interface WorldExportBundle {
   sessions: SessionLog[];
   quickCaptures: QuickCaptureNote[];
   gmScreen: GmScreenState;
+  writingDocuments?: WritingDocument[];
+  emotionTags?: EmotionTag[];
 }
 
 const ENTITY_EXPORT_ORDER: EntityType[] = ["local", "casa", "personagem", "item", "evento"];
@@ -251,6 +254,20 @@ export function formatWorldAsMarkdown(bundle: WorldExportBundle): string {
       lines.push(gmScreen.quickNotes.trim());
     }
     lines.push("");
+  }
+
+  // Textos escritos
+  if (bundle.writingDocuments && bundle.writingDocuments.length > 0) {
+    lines.push(`## Textos escritos (${bundle.writingDocuments.length})`);
+    lines.push("");
+    for (const doc of bundle.writingDocuments) {
+      lines.push(`### ${doc.title} (${doc.format === "roteiro" ? "Roteiro" : "Livro"} · ${doc.kind})`);
+      if (doc.plainText.trim()) {
+        lines.push("");
+        lines.push(doc.plainText.trim());
+      }
+      lines.push("");
+    }
   }
 
   return lines.join("\n");

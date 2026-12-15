@@ -56,6 +56,28 @@ function formatDateTime(iso: string): string {
   }).format(date);
 }
 
+const LAST_TAB_STORAGE_PREFIX = "atlas_last_tab_v1_";
+
+function resolveInitialTabForWorld(w: WorldSummary): ActiveTab {
+  if (w.kind === "livro" || w.kind === "teatro") {
+    return w.enabledTabs.includes("escrita") ? "escrita" : "visao_geral";
+  }
+
+  // World Building (rpg): lembra última aba usada; na primeira vez abre em Mapa / Locais e mapas
+  try {
+    const saved = localStorage.getItem(`${LAST_TAB_STORAGE_PREFIX}${w.id}`) as ActiveTab | null;
+    if (saved && (saved === "visao_geral" || w.enabledTabs.includes(saved))) {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  if (w.enabledTabs.includes("mapa")) return "mapa";
+  if (w.enabledTabs.includes("locais_mapa")) return "locais_mapa";
+  return "visao_geral";
+}
+
 export function WorldWorkspace({
   world,
   themeLevel,
@@ -71,7 +93,7 @@ export function WorldWorkspace({
   const [coverPreset, setCoverPreset] = useState<CoverPreset>(world.coverPreset);
   const [coverImage, setCoverImage] = useState<string | null>(world.coverImage);
   const [enabledTabs, setEnabledTabs] = useState<WorldTabId[]>(world.enabledTabs);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("visao_geral");
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => resolveInitialTabForWorld(world));
   const [entityCount, setEntityCount] = useState<number>(world.entityCount);
   const [captureRefreshToken, setCaptureRefreshToken] = useState(0);
   const [selectedWritingDocId, setSelectedWritingDocId] = useState<string | null>(null);
@@ -91,12 +113,19 @@ export function WorldWorkspace({
     setCoverImage(world.coverImage);
     setEnabledTabs(world.enabledTabs);
     setEntityCount(world.entityCount);
-    setActiveTab("visao_geral");
+    setActiveTab(resolveInitialTabForWorld(world));
   }, [world.id]);
 
   useEffect(() => {
     onActiveTabChange?.(activeTab);
-  }, [activeTab, onActiveTabChange]);
+    if (world.kind === "rpg") {
+      try {
+        localStorage.setItem(`${LAST_TAB_STORAGE_PREFIX}${world.id}`, activeTab);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [activeTab, onActiveTabChange, world.id, world.kind]);
 
   useEffect(() => {
     return () => {

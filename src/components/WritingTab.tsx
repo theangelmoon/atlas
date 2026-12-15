@@ -31,6 +31,7 @@ import {
   Palette,
   Plus,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Target,
   Trash2,
@@ -63,6 +64,7 @@ import {
   updateWritingDocument,
 } from "../api/worlds";
 import {
+  WRITING_DOC_FORMAT_LABELS,
   WRITING_DOC_KIND_LABELS,
   countWords,
   extractEmotionSegments,
@@ -72,6 +74,7 @@ import {
   type DocumentExportScope,
   type EmotionTag,
   type ScriptBlockRole,
+  type WritingDocFormat,
   type WritingDocKind,
   type WritingDocument,
   type WritingJsonContent,
@@ -139,10 +142,11 @@ export function WritingTab({
 
   // Typewriter UX toggles
   const [focusMode, setFocusMode] = useState(false);
-  const [typewriterScroll, setTypewriterScroll] = useState(true);
+  const [typewriterScroll, setTypewriterScroll] = useState(false);
   const [keySounds, setKeySounds] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [showEmotionsTool, setShowEmotionsTool] = useState(isTeatro);
+  const [showEmotionsTool, setShowEmotionsTool] = useState(false);
+  const [showToolsPanel, setShowToolsPanel] = useState(false);
   const [activeFontSizeIdx, setActiveFontSizeIdx] = useState(3); // 18px default
   const [showColorPicker, setShowColorPicker] = useState(false);
 
@@ -167,6 +171,7 @@ export function WritingTab({
   const [showGoogleDocsModal, setShowGoogleDocsModal] = useState(false);
 
   // Modals / Drawers
+  const [showQuickFormatModal, setShowQuickFormatModal] = useState(false);
   const [showCreateDocModal, setShowCreateDocModal] = useState(false);
   const [newDocTitle, setNewDocTitle] = useState("");
   const [newDocKind, setNewDocKind] = useState<WritingDocKind>(
@@ -417,10 +422,27 @@ export function WritingTab({
     }
   }, [focusMode, editor]);
 
-  // Keyboard shortcuts (Ctrl+Shift+> / < font size, Alt+C color palette, Alt+Shift+1..7 emotions)
+  const isRoteiro = activeDoc ? activeDoc.format === "roteiro" : isTeatro;
+
+  // Keyboard shortcuts (Esc exits fullscreen, Ctrl+Shift+> / < font size, Alt+C color palette, Alt+Shift+1..7 emotions)
   useEffect(() => {
-    if (mode !== "editor" || !editor) return;
+    if (mode !== "editor") return;
     function handleKeyDown(event: KeyboardEvent) {
+      if (
+        event.key === "Escape" &&
+        fullscreen &&
+        !showQuickFormatModal &&
+        !showCreateDocModal &&
+        !showVersionsModal &&
+        !showEmotionsManager &&
+        !showExportModal &&
+        !showGoogleDocsModal
+      ) {
+        event.preventDefault();
+        setFullscreen(false);
+        return;
+      }
+      if (!editor) return;
       const mod = event.ctrlKey || event.metaKey;
       if (mod && event.shiftKey && (event.key === ">" || event.key === ".")) {
         event.preventDefault();
@@ -486,7 +508,7 @@ export function WritingTab({
           }
         }
       }
-      if (isTeatro && event.altKey && !event.shiftKey) {
+      if (isRoteiro && event.altKey && !event.shiftKey) {
         if (event.key === "1") {
           event.preventDefault();
           editor?.chain().focus().setScriptRole("personagem").run();
@@ -504,7 +526,20 @@ export function WritingTab({
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [mode, editor, showEmotionsTool, emotions, isTeatro]);
+  }, [
+    mode,
+    editor,
+    showEmotionsTool,
+    emotions,
+    isRoteiro,
+    fullscreen,
+    showQuickFormatModal,
+    showCreateDocModal,
+    showVersionsModal,
+    showEmotionsManager,
+    showExportModal,
+    showGoogleDocsModal,
+  ]);
 
   const activeScriptRole = useMemo(() => {
     void activeSelectionVersion;
@@ -596,6 +631,44 @@ export function WritingTab({
     () => docs.reduce((sum, doc) => sum + doc.wordCount, 0),
     [docs]
   );
+
+  async function handleQuickCreateWithFormat(chosenFormat: WritingDocFormat) {
+    try {
+      const todayLabel = new Intl.DateTimeFormat("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+      }).format(new Date());
+      const created = await createWritingDocument(worldId, {
+        title: `Sem título — ${todayLabel}`,
+        kind: "sem_classificacao",
+        format: chosenFormat,
+      });
+      setDocs((prev) => [...prev, created]);
+      setSelectedDocId(created.id);
+      setTitleDraft(created.title);
+      setShowQuickFormatModal(false);
+      setFullscreen(true);
+      window.setTimeout(() => {
+        editor?.commands.focus();
+      }, 60);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao criar texto.");
+    }
+  }
+
+  async function handleDocMetadataUpdate(
+    docId: string,
+    patch: { format?: WritingDocFormat; kind?: WritingDocKind }
+  ) {
+    try {
+      const updated = await updateWritingDocument(worldId, docId, patch);
+      if (updated) {
+        setDocs((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao atualizar texto.");
+    }
+  }
 
   async function handleCreateDoc(event: FormEvent) {
     event.preventDefault();
@@ -938,7 +1011,53 @@ export function WritingTab({
         )}
 
         {/* Reuse Create + Export + Google Docs + Confirm modals */}
-        {showCreateDocModal && renderCreateDocModal(parents)}
+        {showQuickFormatModal && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowQuickFormatModal(false)}
+        >
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header-sticky">
+              <h2 style={{ margin: 0, fontSize: "1.18rem" }}>Livro ou roteiro?</h2>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setShowQuickFormatModal(false)}
+                aria-label="Fechar"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="field-help" style={{ marginTop: 6 }}>
+              Escolha como quer começar — você pode trocar depois a qualquer momento.
+            </p>
+            <div className="new-doc-format-grid">
+              <button
+                type="button"
+                className="new-doc-format-card"
+                onClick={() => void handleQuickCreateWithFormat("prosa")}
+              >
+                <BookOpen size={20} className="accent-icon" />
+                <strong>Livro</strong>
+                <small>Texto corrido em prosa, sem botões de roteiro.</small>
+              </button>
+              <button
+                type="button"
+                className="new-doc-format-card"
+                onClick={() => void handleQuickCreateWithFormat("roteiro")}
+              >
+                <FileText size={20} className="accent-icon" />
+                <strong>Roteiro</strong>
+                <small>Peça de teatro com Personagem, Fala e Rubrica.</small>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showCreateDocModal && renderCreateDocModal(parents)}
         {showExportModal && renderExportModal()}
         {showGoogleDocsModal && (
           <GoogleDocsImportModal
@@ -1292,12 +1411,7 @@ export function WritingTab({
                 <button
                   type="button"
                   className="primary-button gm-mini-btn"
-                  onClick={() => {
-                    setNewDocKind(isTeatro ? "ato" : isLivro ? "capitulo" : "cronica");
-                    setNewDocParentId("");
-                    setNewDocTitle("");
-                    setShowCreateDocModal(true);
-                  }}
+                  onClick={() => setShowQuickFormatModal(true)}
                 >
                   <Plus size={14} /> Novo
                 </button>
@@ -1328,9 +1442,11 @@ export function WritingTab({
                     >
                       <div className="writing-doc-nav-top">
                         <strong>{doc.title}</strong>
-                        <span className="entity-type-badge">
-                          {WRITING_DOC_KIND_LABELS[doc.kind]}
-                        </span>
+                        {doc.kind !== "sem_classificacao" && (
+                          <span className="entity-type-badge">
+                            {WRITING_DOC_KIND_LABELS[doc.kind]}
+                          </span>
+                        )}
                       </div>
                       <small>{doc.wordCount} palavras</small>
                     </button>
@@ -1405,13 +1521,9 @@ export function WritingTab({
               <button
                 type="button"
                 className="primary-button"
-                onClick={() => {
-                  setNewDocKind(isTeatro ? "ato" : isLivro ? "capitulo" : "cronica");
-                  setNewDocTitle("");
-                  setShowCreateDocModal(true);
-                }}
+                onClick={() => setShowQuickFormatModal(true)}
               >
-                <Plus size={15} /> Criar primeiro texto
+                <Plus size={15} /> Novo
               </button>
             </div>
           ) : (
@@ -1419,6 +1531,17 @@ export function WritingTab({
               {/* Barra superior limpa */}
               <div className="typewriter-toolbar">
                 <div className="typewriter-toolbar-group">
+                  {fullscreen && (
+                    <button
+                      type="button"
+                      className="tw-fullscreen-close-btn"
+                      onClick={() => setFullscreen(false)}
+                      title="Fechar tela cheia (Esc)"
+                      aria-label="Fechar tela cheia"
+                    >
+                      <X size={15} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={`tw-tool-btn ${activeMarks.bold ? "is-active" : ""}`}
@@ -1444,6 +1567,91 @@ export function WritingTab({
                     <UnderlineIcon size={14} />
                   </button>
 
+                  <span className="tw-toolbar-sep" />
+
+                  <button
+                    type="button"
+                    className={`tw-tool-btn ${activeMarks.textAlign === "left" ? "is-active" : ""}`}
+                    onClick={() => editor?.chain().focus().setTextAlign("left").run()}
+                    title="Alinhar à esquerda (Ctrl+Shift+L)"
+                  >
+                    <AlignLeft size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`tw-tool-btn ${activeMarks.textAlign === "center" ? "is-active" : ""}`}
+                    onClick={() => editor?.chain().focus().setTextAlign("center").run()}
+                    title="Centralizar texto (Ctrl+Shift+E)"
+                  >
+                    <AlignCenter size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`tw-tool-btn ${activeMarks.textAlign === "right" ? "is-active" : ""}`}
+                    onClick={() => editor?.chain().focus().setTextAlign("right").run()}
+                    title="Alinhar à direita (Ctrl+Shift+R)"
+                  >
+                    <AlignRight size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`tw-tool-btn ${activeMarks.textAlign === "justify" ? "is-active" : ""}`}
+                    onClick={() => editor?.chain().focus().setTextAlign("justify").run()}
+                    title="Justificar texto (Ctrl+Shift+J)"
+                  >
+                    <AlignJustify size={14} />
+                  </button>
+                </div>
+
+                {/* Botões de roteiro só aparecem em textos com formato roteiro */}
+                {isRoteiro && (
+                  <div className="typewriter-toolbar-group">
+                    {(
+                      [
+                        { role: "personagem", label: "Personagem", hint: "Alt+1" },
+                        { role: "fala", label: "Fala", hint: "Alt+2" },
+                        { role: "rubrica", label: "Rubrica", hint: "Alt+3" },
+                        { role: "normal", label: "Normal", hint: "Alt+0" },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.role}
+                        type="button"
+                        className={`tw-tool-btn tw-script-btn ${
+                          activeScriptRole === item.role ? "is-active" : ""
+                        }`}
+                        onClick={() => editor?.chain().focus().setScriptRole(item.role).run()}
+                        title={`Formatar linha como ${item.label} (${item.hint})`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="typewriter-toolbar-group">
+                  <button
+                    type="button"
+                    className={`tw-tool-btn ${showToolsPanel ? "is-active" : ""}`}
+                    onClick={() => setShowToolsPanel((v) => !v)}
+                    aria-expanded={showToolsPanel}
+                    title="Mostrar ou esconder ferramentas avançadas"
+                  >
+                    <SlidersHorizontal size={14} /> Ferramentas
+                  </button>
+                  <button
+                    type="button"
+                    className={`tw-tool-btn ${fullscreen ? "is-active" : ""}`}
+                    onClick={() => setFullscreen((v) => !v)}
+                    title={fullscreen ? "Sair da tela cheia (Esc)" : "Tela cheia"}
+                  >
+                    {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                  </button>
+                </div>
+              </div>
+
+              {showToolsPanel && (
+                <div className="tw-tools-drawer">
                   <button
                     type="button"
                     className="tw-tool-btn"
@@ -1490,41 +1698,6 @@ export function WritingTab({
                     No texto todo
                   </button>
 
-                  <span className="tw-toolbar-sep" />
-
-                  <button
-                    type="button"
-                    className={`tw-tool-btn ${activeMarks.textAlign === "left" ? "is-active" : ""}`}
-                    onClick={() => editor?.chain().focus().setTextAlign("left").run()}
-                    title="Alinhar à esquerda (Ctrl+Shift+L)"
-                  >
-                    <AlignLeft size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`tw-tool-btn ${activeMarks.textAlign === "center" ? "is-active" : ""}`}
-                    onClick={() => editor?.chain().focus().setTextAlign("center").run()}
-                    title="Centralizar texto (Ctrl+Shift+E)"
-                  >
-                    <AlignCenter size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`tw-tool-btn ${activeMarks.textAlign === "right" ? "is-active" : ""}`}
-                    onClick={() => editor?.chain().focus().setTextAlign("right").run()}
-                    title="Alinhar à direita (Ctrl+Shift+R)"
-                  >
-                    <AlignRight size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`tw-tool-btn ${activeMarks.textAlign === "justify" ? "is-active" : ""}`}
-                    onClick={() => editor?.chain().focus().setTextAlign("justify").run()}
-                    title="Justificar texto (Ctrl+Shift+J)"
-                  >
-                    <AlignJustify size={14} />
-                  </button>
-
                   <div className="tw-color-wrap">
                     <button
                       type="button"
@@ -1532,7 +1705,7 @@ export function WritingTab({
                       onClick={() => setShowColorPicker((prev) => !prev)}
                       title="Cor da fonte (Alt+C)"
                     >
-                      <Palette size={14} />
+                      <Palette size={14} /> Cor
                     </button>
                     {showColorPicker && (
                       <div className="tw-color-popover">
@@ -1558,42 +1731,16 @@ export function WritingTab({
                       </div>
                     )}
                   </div>
-                </div>
 
-                {/* Botões de roteiro para Teatro */}
-                {isTeatro && (
-                  <div className="typewriter-toolbar-group">
-                    {(
-                      [
-                        { role: "personagem", label: "Personagem", hint: "Alt+1" },
-                        { role: "fala", label: "Fala", hint: "Alt+2" },
-                        { role: "rubrica", label: "Rubrica", hint: "Alt+3" },
-                        { role: "normal", label: "Normal", hint: "Alt+0" },
-                      ] as const
-                    ).map((item) => (
-                      <button
-                        key={item.role}
-                        type="button"
-                        className={`tw-tool-btn tw-script-btn ${
-                          activeScriptRole === item.role ? "is-active" : ""
-                        }`}
-                        onClick={() => editor?.chain().focus().setScriptRole(item.role).run()}
-                        title={`Formatar linha como ${item.label} (${item.hint})`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                  <span className="tw-toolbar-sep" />
 
-                <div className="typewriter-toolbar-group">
                   <button
                     type="button"
                     className={`tw-tool-btn ${typewriterScroll ? "is-active" : ""}`}
                     onClick={() => setTypewriterScroll((v) => !v)}
-                    title="Rolagem máquina de escrever (centraliza a linha atual)"
+                    title="Rolagem máquina de escrever (centraliza a linha atual ao digitar)"
                   >
-                    <AlignCenter size={14} /> Centro
+                    <AlignCenter size={14} /> Máquina de escrever
                   </button>
                   <button
                     type="button"
@@ -1609,7 +1756,7 @@ export function WritingTab({
                     onClick={() => setKeySounds((v) => !v)}
                     title="Som opcional de máquina de escrever"
                   >
-                    {keySounds ? <Volume2 size={14} /> : <VolumeX size={14} />}
+                    {keySounds ? <Volume2 size={14} /> : <VolumeX size={14} />} Sons
                   </button>
                   <button
                     type="button"
@@ -1638,21 +1785,37 @@ export function WritingTab({
                   <button
                     type="button"
                     className="tw-tool-btn"
+                    onClick={() => setShowGoogleDocsModal(true)}
+                    title="Importar texto ou peça do Google Docs"
+                  >
+                    <FileUp size={14} /> Google Docs
+                  </button>
+                  <button
+                    type="button"
+                    className="tw-tool-btn"
                     onClick={() => setShowExportModal(true)}
                     title="Exportar para PDF, Word (.docx) ou Markdown"
                   >
                     <Download size={14} /> Exportar
                   </button>
-                  <button
-                    type="button"
-                    className={`tw-tool-btn ${fullscreen ? "is-active" : ""}`}
-                    onClick={() => setFullscreen((v) => !v)}
-                    title="Tela cheia"
-                  >
-                    {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-                  </button>
+
+                  <label className="tw-meta-inline">
+                    <span>Meta:</span>
+                    <input
+                      type="number"
+                      min={50}
+                      step={50}
+                      className="text-input"
+                      value={goalDraft}
+                      onChange={(e) => {
+                        const val = Math.max(50, Number.parseInt(e.target.value, 10) || 500);
+                        setGoalDraft(val);
+                        scheduleDocPatch(activeDoc.id, { dailyWordGoal: val });
+                      }}
+                    />
+                  </label>
                 </div>
-              </div>
+              )}
 
               {/* Faixa opcional de Emoções */}
               {showAiPanel && (
@@ -1834,6 +1997,41 @@ export function WritingTab({
                   placeholder="Título..."
                 />
                 <div className="typewriter-header-meta">
+                  <div className="tw-doc-inline-selects">
+                    <select
+                      className="select-input tw-mini-select"
+                      aria-label="Formato do texto"
+                      value={activeDoc.format}
+                      onChange={(e) =>
+                        void handleDocMetadataUpdate(activeDoc.id, {
+                          format: e.target.value as WritingDocFormat,
+                        })
+                      }
+                    >
+                      <option value="prosa">{WRITING_DOC_FORMAT_LABELS.prosa}</option>
+                      <option value="roteiro">{WRITING_DOC_FORMAT_LABELS.roteiro}</option>
+                    </select>
+                    <select
+                      className="select-input tw-mini-select"
+                      aria-label="Classificação do texto"
+                      value={activeDoc.kind}
+                      onChange={(e) =>
+                        void handleDocMetadataUpdate(activeDoc.id, {
+                          kind: e.target.value as WritingDocKind,
+                        })
+                      }
+                    >
+                      <option value="sem_classificacao">Sem classificação</option>
+                      <option value="capitulo">Capítulo</option>
+                      <option value="ato">Ato</option>
+                      <option value="cena">Cena</option>
+                      <option value="anotacao">Anotação</option>
+                      {activeDoc.kind === "cronica" && (
+                        <option value="cronica">Crônica / Lore</option>
+                      )}
+                      {activeDoc.kind === "nota" && <option value="nota">Texto livre</option>}
+                    </select>
+                  </div>
                   <span>{activeDoc.wordCount} palavras</span>
                   {!fullscreen && (
                     <button
@@ -2130,7 +2328,7 @@ export function WritingTab({
                 <kbd>Ctrl+Shift+J</kbd>
               </div>
 
-              {isTeatro && (
+              {isRoteiro && (
                 <>
                   <div className="tw-shortcuts-divider" />
                   <div
@@ -2505,6 +2703,52 @@ export function WritingTab({
                 }}
               >
                 Excluir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showQuickFormatModal && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowQuickFormatModal(false)}
+        >
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header-sticky">
+              <h2 style={{ margin: 0, fontSize: "1.18rem" }}>Livro ou roteiro?</h2>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setShowQuickFormatModal(false)}
+                aria-label="Fechar"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="field-help" style={{ marginTop: 6 }}>
+              Escolha como quer começar — você pode trocar depois a qualquer momento.
+            </p>
+            <div className="new-doc-format-grid">
+              <button
+                type="button"
+                className="new-doc-format-card"
+                onClick={() => void handleQuickCreateWithFormat("prosa")}
+              >
+                <BookOpen size={20} className="accent-icon" />
+                <strong>Livro</strong>
+                <small>Texto corrido em prosa, sem botões de roteiro.</small>
+              </button>
+              <button
+                type="button"
+                className="new-doc-format-card"
+                onClick={() => void handleQuickCreateWithFormat("roteiro")}
+              >
+                <FileText size={20} className="accent-icon" />
+                <strong>Roteiro</strong>
+                <small>Peça de teatro com Personagem, Fala e Rubrica.</small>
               </button>
             </div>
           </div>
