@@ -1,57 +1,96 @@
 import { useEffect, useState } from "react";
 
-export type ThemeStep = 0 | 1 | 2;
+export type ThemeId = "escuro" | "cinza" | "claro" | "papel";
+export type ThemeStep = ThemeId;
 
-const STORAGE_KEY = "atlas_theme_step";
+const STORAGE_KEY = "atlas_theme_id";
+const LEGACY_STORAGE_KEY = "atlas_theme_step";
 
-const THEME_NAMES: Record<ThemeStep, "claro" | "meio" | "escuro"> = {
-  0: "claro",
-  1: "meio",
-  2: "escuro",
-};
-
-const THEME_LABELS: Record<ThemeStep, string> = {
-  0: "Tema claro",
-  1: "Meio-termo",
-  2: "Tema escuro",
-};
-
-export function normalizeThemeStep(value: number): ThemeStep {
-  if (value <= 0) return 0;
-  if (value >= 2) return 2;
-  return 1;
+export interface ThemeOption {
+  id: ThemeId;
+  label: string;
+  swatchBg: string;
+  swatchSurface: string;
+  swatchBorder: string;
 }
 
-export function loadSavedThemeLevel(): ThemeStep {
+export const THEME_OPTIONS: ThemeOption[] = [
+  {
+    id: "escuro",
+    label: "Tema escuro",
+    swatchBg: "#11161d",
+    swatchSurface: "#19202a",
+    swatchBorder: "rgba(229, 231, 234, 0.28)",
+  },
+  {
+    id: "cinza",
+    label: "Tema cinza",
+    swatchBg: "#333b47",
+    swatchSurface: "#3f4857",
+    swatchBorder: "rgba(229, 231, 234, 0.34)",
+  },
+  {
+    id: "claro",
+    label: "Tema claro",
+    swatchBg: "#e5e7ea",
+    swatchSurface: "#f7f8fa",
+    swatchBorder: "rgba(17, 23, 32, 0.24)",
+  },
+  {
+    id: "papel",
+    label: "Tema papel",
+    swatchBg: "#ebe1cb",
+    swatchSurface: "#f7f1e3",
+    swatchBorder: "rgba(59, 45, 29, 0.28)",
+  },
+];
+
+const THEME_LABELS: Record<ThemeId, string> = {
+  escuro: "Tema escuro",
+  cinza: "Tema cinza",
+  claro: "Tema claro",
+  papel: "Tema papel",
+};
+
+export function normalizeThemeId(value: unknown): ThemeId {
+  if (value === "escuro" || value === "2" || value === 2) return "escuro";
+  if (value === "cinza" || value === "meio" || value === "1" || value === 1) return "cinza";
+  if (value === "claro" || value === "0" || value === 0) return "claro";
+  if (value === "papel") return "papel";
+  return "escuro";
+}
+
+export function loadSavedThemeLevel(): ThemeId {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === "0") return 0;
-    if (raw === "1") return 1;
-    if (raw === "2") return 2;
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved) return normalizeThemeId(saved);
+    const legacy = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacy) return normalizeThemeId(legacy);
   } catch {
     // Ignore storage unavailability
   }
-  return 2;
+  return "escuro";
 }
 
-export function saveThemeLevel(step: ThemeStep): void {
+export function saveThemeLevel(theme: ThemeId): void {
+  const normalized = normalizeThemeId(theme);
   try {
-    window.localStorage.setItem(STORAGE_KEY, String(step));
+    window.localStorage.setItem(STORAGE_KEY, normalized);
   } catch {
     // Ignore storage unavailability
   }
 }
 
-export function getThemeLabel(step: ThemeStep): string {
-  return THEME_LABELS[step];
+export function getThemeLabel(theme: ThemeId): string {
+  return THEME_LABELS[normalizeThemeId(theme)];
 }
 
-export function applyThemeLevel(step: ThemeStep): void {
-  const normalized = normalizeThemeStep(step);
+export function applyThemeLevel(theme: ThemeId): void {
+  const normalized = normalizeThemeId(theme);
   const root = document.documentElement;
-  const colorScheme = normalized === 0 ? "only light" : "dark";
+  const colorScheme = normalized === "claro" || normalized === "papel" ? "only light" : "dark";
 
-  root.setAttribute("data-theme", THEME_NAMES[normalized]);
+  root.setAttribute("data-theme", normalized);
   root.style.colorScheme = colorScheme;
 
   const meta = document.querySelector('meta[name="color-scheme"]');
@@ -77,7 +116,15 @@ function readCanvasTheme(): AtlasCanvasTheme {
       nodeBorder: "#3b4452",
     };
   }
-  if (attr === "meio") {
+  if (attr === "papel") {
+    return {
+      isLight: true,
+      textPrimary: "#231d16",
+      surfaceBg: "#f7f1e3",
+      nodeBorder: "#4e4234",
+    };
+  }
+  if (attr === "cinza" || attr === "meio") {
     return {
       isLight: false,
       textPrimary: "#eef1f4",
