@@ -17,7 +17,7 @@ interface AiConfigModalProps {
   onClose: () => void;
 }
 
-const PROVIDERS: AiProviderKind[] = ["ollama", "gemini", "openai", "custom_openai"];
+const PROVIDERS: AiProviderKind[] = ["ollama", "claude", "gemini", "openai", "custom_openai"];
 const IMAGE_PROVIDERS: AiImageProviderKind[] = ["openai", "gemini", "custom_openai"];
 
 export function AiConfigModal({ onClose }: AiConfigModalProps) {
@@ -56,6 +56,10 @@ export function AiConfigModal({ onClose }: AiConfigModalProps) {
     setProvider(nextProvider);
     setModel(DEFAULT_MODELS_BY_PROVIDER[nextProvider]);
     setBaseUrl(DEFAULT_URLS_BY_PROVIDER[nextProvider]);
+    if (nextProvider !== config?.provider) {
+      setApiKeyInput("");
+    }
+    setError(null);
   }
 
   function handleImageProviderChange(nextProvider: AiImageProviderKind) {
@@ -82,8 +86,16 @@ export function AiConfigModal({ onClose }: AiConfigModalProps) {
       setConfig(updated);
       setApiKeyInput("");
       setImageApiKeyInput("");
-      setNotice("Configuração de IA salva com segurança.");
-      window.setTimeout(() => setNotice(null), 2600);
+      if (
+        (provider === "claude" || provider === "gemini" || provider === "openai") &&
+        !updated.hasApiKey
+      ) {
+        setNotice(null);
+        setError(`Falta a chave de API do provedor ${AI_PROVIDER_LABELS[provider]}. Cole a chave acima e clique em Salvar.`);
+      } else {
+        setNotice("Configuração de IA salva com segurança.");
+        window.setTimeout(() => setNotice(null), 2600);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao salvar configuração.");
     } finally {
@@ -200,7 +212,10 @@ export function AiConfigModal({ onClose }: AiConfigModalProps) {
                   <div className="field-group" style={{ marginTop: 12 }}>
                     <span className="field-label">
                       <KeyRound size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />
-                      Chave de API {config?.hasApiKey ? `(salva: ${config.apiKeyMasked})` : "(não configurada)"}
+                      Chave de API{" "}
+                      {config?.hasApiKey && config.provider === provider
+                        ? `(salva: ${config.apiKeyMasked})`
+                        : "(não configurada)"}
                     </span>
                     <div style={{ display: "flex", gap: 8 }}>
                       <input
@@ -209,7 +224,7 @@ export function AiConfigModal({ onClose }: AiConfigModalProps) {
                         value={apiKeyInput}
                         onChange={(e) => setApiKeyInput(e.target.value)}
                         placeholder={
-                          config?.hasApiKey
+                          config?.hasApiKey && config.provider === provider
                             ? "Digite uma nova chave para substituir ou deixe em branco..."
                             : "Cole sua chave de API aqui..."
                         }

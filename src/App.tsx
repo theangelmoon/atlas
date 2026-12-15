@@ -308,7 +308,7 @@ export function App() {
         </div>
       )}
 
-      <FloatingDiceRoller hidden={Boolean(activeWorld && activeWorldTab === "dados")} />
+      <FloatingDiceRoller hidden={!activeWorld || activeWorldTab === "dados"} />
     </DiceProvider>
   );
 }

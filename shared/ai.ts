@@ -8,10 +8,11 @@ import {
   type WorldSummary,
 } from "./world.js";
 
-export type AiProviderKind = "ollama" | "gemini" | "openai" | "custom_openai";
+export type AiProviderKind = "ollama" | "claude" | "gemini" | "openai" | "custom_openai";
 
 export const AI_PROVIDER_LABELS: Record<AiProviderKind, string> = {
   ollama: "Ollama (modelo local no computador)",
+  claude: "Claude (Anthropic)",
   gemini: "Google Gemini",
   openai: "OpenAI (ChatGPT)",
   custom_openai: "Outro provedor compatível com OpenAI",
@@ -19,6 +20,7 @@ export const AI_PROVIDER_LABELS: Record<AiProviderKind, string> = {
 
 export const DEFAULT_MODELS_BY_PROVIDER: Record<AiProviderKind, string> = {
   ollama: "llama3.2",
+  claude: "claude-sonnet-5-5",
   gemini: "gemini-2.5-flash",
   openai: "gpt-4o-mini",
   custom_openai: "gpt-4o-mini",
@@ -26,6 +28,7 @@ export const DEFAULT_MODELS_BY_PROVIDER: Record<AiProviderKind, string> = {
 
 export const DEFAULT_URLS_BY_PROVIDER: Record<AiProviderKind, string> = {
   ollama: "http://127.0.0.1:11434",
+  claude: "https://api.anthropic.com/v1",
   gemini: "https://generativelanguage.googleapis.com/v1beta",
   openai: "https://api.openai.com/v1",
   custom_openai: "http://127.0.0.1:1234/v1",

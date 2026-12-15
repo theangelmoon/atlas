@@ -34,48 +34,49 @@ O problema que resolve: ao improvisar, o mestre sente o mundo "raso" porque não
 
 ## 5. Tipos de projeto e organização das abas
 
-**Tela inicial:** lista de projetos como cartões com capa. Ao criar um projeto novo, o usuário escolhe o **tipo**: **Campanha de RPG**, **Peça de teatro** ou **Livro**. O tipo define quais abas aparecem por padrão e quais ferramentas ficam disponíveis. Depois de criado, o usuário pode ativar ou desativar abas à vontade.
+**Tela inicial:** lista de projetos como cartões com capa (sem o botão flutuante de dados na tela inicial). Ao criar um projeto novo, o usuário escolhe o **tipo**: **World Building** (código interno `rpg`), **Peça de teatro** (`teatro`) ou **Livro** (`livro`). O tipo define quais grupos e abas vêm ligados por padrão, embora o usuário possa ligar ou desligar grupos inteiros ou abas individuais a qualquer momento na **Visão geral**, além de **reordenar as abas arrastando** na barra superior (com a ordem salva no projeto).
 
 Todos os tipos compartilham a mesma base de dados (entidades, relações, mapas, linha do tempo). O que muda é **a organização e as ferramentas**.
 
-### Campanha de RPG
+As abas do Atlas ficam organizadas em **4 grupos** (a antiga aba *Capítulos* foi removida e substituída por *Escrita* + *Estrutura*, e *Mapa* + *Locais e mapa* foram unificadas em *Locais e mapas*):
+
+### Grupo 1 — Escrita
 | Aba | O que mostra |
 |---|---|
-| Mapa | O mundo explorável, com marcadores ligados a cidades, casas e locais |
-| Casas e facções | Cartas das casas nobres, com teia de alianças e rivalidades |
-| Personagens | NPCs e figuras importantes do mundo |
-| **Escudo do Mestre** | Painel de uso durante a narração: onde o grupo está, atalhos de personagens, fichas rápidas de monstros (ver seção 7) |
+| **Escrita** | Editor limpo em tela cheia (pergunta apenas *"Livro ou roteiro?"* ao criar), formato e classificação opcional por texto, botões avançados dentro de **Ferramentas** |
+| **Estrutura** | Monta a obra em blocos numerados selecionados da Escrita (arrastar ou setas) com leitura contínua em **Ver inteiro** |
+| Personagens | NPCs, elenco e personagens da história, com cartas e teia de relações |
+| Linha do tempo | Eventos do passado, cronologia da história e do projeto |
+
+### Grupo 2 — World Building
+| Aba | O que mostra |
+|---|---|
+| **Locais e mapas** | O mundo explorável, com marcadores ligados a cidades, casas e locais (unifica *Mapa* e *Locais e mapa*) |
+| Casas e facções | Cartas das casas nobres e grupos, com teia de alianças e rivalidades |
+| Cenários | Locais, ambientes e planta opcional do palco |
+| Itens | Objetos, artefatos e relíquias, com imagem |
 | **Fichas** | Gerenciador de fichas individuais (jogadores e NPCs), com rolador de dados integrado |
-| Itens | Objetos e relíquias, com imagem |
-| Linha do tempo | Eventos do passado e da campanha |
-| Radar | "O que aprofundar?": lacunas do mundo, com sugestões |
-| Sessões | Notas soltas e captura rápida para o jogo (usa o editor de escrita) |
-| **Escrita** | Editor estilo máquina de escrever para crônicas da campanha, lore e histórias do mundo |
-| **Dados** | Rolador de dados avulso (também acessível de qualquer aba) |
+| **Dados** | Rolador de dados (também acessível pelo botão flutuante dentro de qualquer projeto) |
+| **Escudo do Mestre** | Painel de uso durante a narração: onde o grupo está, atalhos de personagens, fichas rápidas de monstros (ver seção 7) |
+| Sessões | Notas soltas e captura rápida para o jogo |
 | **Mesa online** | *(Fase 2, só na versão web)* Salas com mapa de grid, tokens, dados e fichas do Atlas (ver seção 14) |
 
-### Peça de teatro
+### Grupo 3 — Teatro
 | Aba | O que mostra |
 |---|---|
-| **Escrita** | Editor estilo máquina de escrever, com formato de roteiro e marcação de emoções (ver seção 7) |
-| Estrutura | Atos e cenas, em ordem, com resumo de cada uma |
-| Personagens | Elenco, com descrição, objetivos e relações |
-| Cenários | Locais da peça (e, opcionalmente, planta do palco como mapa) |
-| Linha do tempo | Eventos da história |
-| Radar | Lacunas (ex.: "este personagem não aparece em nenhuma cena") |
-| Notas | Ideias soltas e referências |
+| **Escaleta** | Lista numerada e reordenável de cenas da peça com título e anotações rápidas |
+| **Props** | Objetos de cena e adereços (usa os **mesmos dados** de Itens, com título *"Props (objetos de cena)"*) |
 
-### Livro
+### Grupo 4 — Extras
 | Aba | O que mostra |
 |---|---|
-| **Escrita** | Editor estilo máquina de escrever, organizado por capítulos (ver seção 7) |
-| Capítulos | Lista de capítulos e cenas, com resumo e contagem de palavras |
-| Personagens | Personagens, com descrição, arco e relações |
-| Locais e mapa | Lugares do livro, com mapa opcional |
-| Itens | Objetos importantes |
-| Linha do tempo | Cronologia da história e do mundo |
-| Radar | Lacunas e pontas soltas |
-| Notas | Pesquisa, ideias e referências |
+| Notas | Pesquisa, ideias soltas e referências do projeto |
+| Radar | "O que aprofundar?": lacunas do universo, com sugestões |
+
+**Padrões ao criar um projeto novo:**
+- **Livro (`livro`):** inicia com o grupo **Escrita** ligado e abre direto na aba **Escrita**.
+- **Peça de teatro (`teatro`):** inicia com os grupos **Escrita** + **Teatro** ligados e abre direto na aba **Escrita**.
+- **World Building (`rpg`):** inicia com os grupos **Escrita** + **World Building** ligados, com **Personagens** e **Radar** ligados por padrão; lembra a última aba usada e, na primeira vez, abre em **Locais e mapas**.
 
 ## 6. REGRA CRÍTICA: dados compartilhados
 
@@ -108,13 +109,13 @@ As abas são **janelas diferentes para os mesmos dados**, nunca compartimentos s
 ### IA de texto
 - Expandir, sugerir ganchos, gerar NPCs e locais no estilo do mundo.
 - Sempre usar como contexto as entidades relevantes do mundo.
-- O provedor de IA deve ser **trocável** (interface única, ex.: `generateText`), com a chave de API configurada pelo usuário. Deve ser possível usar também um modelo local (Ollama).
+- O provedor de IA deve ser **trocável** (interface única, ex.: `generateText`), com suporte a **Ollama (local)**, **Claude (Anthropic)**, **Google Gemini**, **OpenAI (ChatGPT)** e provedores compatíveis. As chaves ficam apenas localmente (nunca entram em backups, exportações ou Git) e o app pede a chave quando faltar.
 
 ### IA de imagem (versão 2)
 - Brasões, retratos, itens e locais, com um **estilo visual do mundo** reaproveitado nos pedidos para manter consistência.
 - Mesma ideia de provedor trocável (`generateImage`).
 
-### Escudo do Mestre (Campanha de RPG)
+### Escudo do Mestre (World Building)
 Uma aba pensada para ser usada **enquanto o mestre narra**. Deve ser rápida, clara e exigir pouquíssimos cliques. É um painel único, organizado em áreas, que o mestre consegue ler de relance.
 
 **1. Onde estamos (faixa fixa no topo):**
@@ -148,25 +149,19 @@ Uma aba pensada para ser usada **enquanto o mestre narra**. Deve ser rápida, cl
 - Ter um **modo narração**: interface mais limpa, com texto maior e menos elementos, só o essencial.
 - Tudo é salvo automaticamente. Nenhuma ação comum (alterar PV, trocar de lugar, adicionar cartão) deve pedir confirmação. Ações destrutivas (apagar) devem permitir **desfazer**.
 
-### Escrita estilo máquina de escrever (Teatro, Livro e Campanha de RPG)
-- Editor limpo, em tela cheia se o usuário quiser, com **fonte monoespaçada** de aparência de máquina de escrever.
-- **Rolagem "typewriter":** a linha em que se escreve fica sempre no centro da tela, e o texto sobe conforme se digita.
-- **Modo foco:** escurece tudo ao redor, deixando só o parágrafo atual em destaque (liga e desliga).
-- Som opcional de teclas de máquina de escrever (desligado por padrão).
-- Contagem de palavras, meta diária opcional e salvamento automático constante.
-- **Histórico de versões**: o usuário pode voltar a um rascunho anterior de qualquer capítulo ou cena.
-- **Formatação agradável e simples**: tamanho da fonte, **negrito**, *itálico*, <u>sublinhado</u> e cor da fonte, com visual limpo, sem barras de ferramentas pesadas.
-- **Atalhos de teclado que ligam e desligam** cada formatação: o mesmo atalho ativa e, ao ser pressionado de novo, desativa. Sugestão de atalhos (a IA pode ajustar para evitar conflitos com o navegador ou o sistema):
-  - `Ctrl+B` negrito, `Ctrl+I` itálico, `Ctrl+U` sublinhado
-  - `Ctrl+Shift+>` aumenta e `Ctrl+Shift+<` diminui o tamanho da fonte
-  - um atalho para abrir a paleta de cores da fonte
-  - No Mac, usar `Cmd` no lugar de `Ctrl`.
-- **Painel didático de atalhos no canto da tela**: um quadro pequeno e discreto, sempre visível enquanto se escreve, que lista os atalhos de formatação com um ícone e a tecla de cada um. Ele **mostra o estado atual**: se o negrito está ligado, o item do negrito fica destacado em azul. Pode ser **recolhido ou escondido** com um clique, e o app lembra a escolha.
+### Escrita estilo máquina de escrever (Teatro, Livro e World Building)
+- Tela limpa: sem textos criados, exibe apenas o botão central **Novo**; quando há textos, exibe a lista simples **Textos** (móvel para esquerda ou direita) com **+ Novo** no topo e a meta de palavras com barra de progresso na lateral.
+- Botão **Novo** faz uma única pergunta — **"Livro ou roteiro?"** — e abre imediatamente o texto em **tela cheia** com `X` no canto superior esquerdo (`Esc` também fecha), título automático, salvamento automático constante e início sempre do topo.
+- **Formato e classificação por texto:** cada texto guarda seu próprio formato (`prosa`/Livro ou `roteiro`) e uma classificação opcional (**Sem classificação**, **Capítulo**, **Cena** ou **Anotação**). Os botões e atalhos de roteiro (Personagem, Fala, Rubrica) aparecem apenas em textos no formato roteiro.
+- **Barra enxuta e botão "Ferramentas":** na barra principal ficam apenas negrito, itálico, sublinhado, alinhamentos (e papéis de roteiro quando aplicável), botão **Ferramentas** e tela cheia. Todas as ferramentas avançadas (tamanho e cor da fonte, Emoções, IA, histórico de versões, sons de teclas, rolagem "typewriter", modo foco, Google Docs e exportação) ficam dentro do botão **Ferramentas**. Emoções e rolagem "typewriter" começam desligadas por padrão.
+- **Estrutura em blocos e "Ver inteiro":** na aba **Estrutura**, o botão **Selecionar** escolhe textos da Escrita para montar blocos numerados com resumo opcional e ordem separada da lista da Escrita (arrastar ou setas; `X` tira apenas da Estrutura sem apagar o texto); o botão **"Ver inteiro"** mostra todos os blocos em sequência como um documento único em tela cheia.
+- **Teatro — Escaleta e Props:** a aba **Escaleta** oferece lista numerada e reordenável de cenas com título e anotações (**+ Nova cena**, setas, arrastar, apagar com desfazer); a aba **Props** exibe *"Props (objetos de cena)"* compartilhando os mesmos registros de **Itens**.
+- **Fonte monoespaçada**, contagem de palavras, meta por texto e **Histórico de versões** para restaurar rascunhos anteriores a qualquer momento.
+- **Formatação simples e atalhos:** negrito (`Ctrl+B`), itálico (`Ctrl+I`), sublinhado (`Ctrl+U`), alinhamentos (`Ctrl+Shift+L/E/R/J`), tamanho (`Ctrl+Shift+>/<`) e cor (`Alt+C`), com `Cmd` no Mac.
+- **Painel didático de atalhos no canto da tela:** começa visível e recolhível, mostrando em azul o que está ligado no cursor e lembrando a escolha de recolher ou esconder.
 - A formatação é **mantida no salvamento e na exportação** para PDF e Word.
-- **Campanha de RPG:** o mesmo editor é usado nas abas Escrita e Sessões, para crônicas, lore e notas de jogo.
+- **World Building:** o mesmo editor é usado nas abas Escrita e Sessões, para crônicas, lore e notas de jogo.
 - Menções `[[Nome]]` a personagens, locais e itens dentro do texto, ligadas às entidades do projeto.
-- **Teatro:** formatação de roteiro (nome do personagem, fala, rubrica/indicação de cena), com atalhos de teclado para alternar entre elas, e organização por ato e cena.
-- **Livro:** organização por capítulos e cenas, que podem ser reordenados arrastando.
 - Exportação para **PDF** e **Word (.docx)**, além de Markdown (ver "Exportação de textos" abaixo).
 - A IA pode ser chamada de dentro do editor (ex.: "continue este trecho", "sugira falas para este personagem"), **sempre como sugestão**, nunca inserindo texto sozinha.
 
@@ -192,7 +187,7 @@ Ferramenta para marcar **qual emoção domina cada trecho do roteiro**, usando u
 - Usar bibliotecas prontas para gerar os arquivos, em vez de criar o formato do zero.
 - O usuário escolhe onde salvar o arquivo.
 
-### Fichas de personagem (Campanha de RPG)
+### Fichas de personagem (World Building)
 Um **gerenciador de fichas individuais**. Cada ficha pertence a um personagem (jogador ou NPC) e pode ser ligada à entidade correspondente no mundo.
 
 **Fichas totalmente personalizáveis:**
@@ -244,11 +239,10 @@ Um **gerenciador de fichas individuais**. Cada ficha pertence a um personagem (j
 - Usar o logotipo no **ícone do app, na tela inicial e na aba do navegador** (favicon).
 - Em versões pequenas, a rosa dos ventos deve continuar legível. Se necessário, simplificar para só as quatro pontas principais.
 
-**Seletor de tema com slider:**
-- Nas configurações (e em um atalho fácil de achar), um **slider** vai de **tema claro** a **tema escuro**.
-- O slider deve ser **contínuo**: posições intermediárias criam um meio-termo suave entre os dois temas. (Se isso ficar complicado de implementar, aceitar a versão com apenas duas posições, clara e escura.)
+**Seletor de tema em menu (4 opções):**
+- Um botão **Tema** no topo abre um menu com amostras visuais de cor e **4 opções**: **Tema escuro**, **Tema cinza**, **Tema claro** e **Tema papel** (tons bege, como papel envelhecido). Fecha com `Esc` ou clique fora.
 - A escolha do usuário fica **salva** e é aplicada sempre que o app abre.
-- Implementar as cores como **variáveis centralizadas** (cor de fundo, de texto, de destaque, etc.), para que mudar o tema ou ajustar uma cor seja fácil e consistente em todo o app.
+- O azul **`#22a2e0`** permanece como cor de destaque em **todos os 4 temas** (junto ao `#e5e7ea` como cor secundária), definido por uma **variável única centralizada** (`--accent-rgb`) para manter consistência em todo o app.
 
 **Cuidados de legibilidade:**
 - O azul `#22a2e0` tem pouco contraste como cor de texto pequeno em fundo claro. Usá-lo para **botões, ícones, bordas e destaques**, e usar um tom mais escuro de azul quando for necessário texto azul.
@@ -279,21 +273,22 @@ Escolher sempre o caminho **mais comum e simples**:
 
 Construir **uma etapa por vez**, só avançando quando a anterior estiver funcionando e testada pelo usuário. O usuário pode reordenar etapas se quiser.
 
-1. Estrutura do projeto, tela de projetos (criar, abrir, apagar, escolher o tipo), salvamento em SQLite, **identidade visual (cores e logotipo em rosa dos ventos) e tema claro/escuro com slider**
+1. Estrutura do projeto, tela de projetos (criar, abrir, apagar, escolher o tipo **World Building / Peça / Livro**), salvamento em SQLite, **identidade visual (cores `#22a2e0` / `#e5e7ea` e logotipo em rosa dos ventos) e menu de tema com 4 opções**
 2. **Rolador de dados** (pequeno e útil desde cedo; depois é reaproveitado pelas fichas e pelo Escudo do Mestre)
-3. Aba **Mapa**: importar imagem, criar marcadores, ligar a entidades
+3. Aba **Locais e mapas**: importar imagem, criar marcadores, ligar a entidades
 4. Entidades básicas e aba **Casas e facções** (cartas)
 5. **Fichas de personagem**: seções e campos personalizáveis, **aba História** (história, personalidade e aparência), campos calculados, depois o **template de D&D 5e** com rolagem integrada
-6. **Escudo do Mestre**: faixa "Onde estamos", cartões de personagens, fichas rápidas de monstros, iniciativa e notas rápidas
+6. **Escudo do Mestre** e **segundo monitor (segunda janela sincronizada)**: faixa "Onde estamos", cartões de personagens, fichas rápidas de monstros, iniciativa e notas rápidas, apoiados por estado compartilhado para abrir em segunda janela logo após a etapa base
 7. Aba **Radar** (primeiro com regras simples, depois com IA)
-8. Aba **Sessões** e captura rápida
+8. Aba **Sessões**, **Diário de campanha** (baseado na entidade Evento) e captura rápida
 9. Backup automático e exportação
-10. **Editor estilo máquina de escrever** com formatação e painel de atalhos (usado em Teatro, Livro e Campanha), **exportação para PDF e Word**, **marcação de emoções** no teatro, e os tipos **Peça de teatro** e **Livro** com suas abas próprias
-11. IA de texto integrada ao mundo
-12. Itens, Linha do tempo e demais abas
+10. **Editor estilo máquina de escrever** (fluxo focado "Livro ou roteiro?", formato e classificação por texto, **Estrutura** em blocos com **Ver inteiro**, botão **Ferramentas** e painel de atalhos), **exportação para PDF e Word**, **marcação de emoções** e ferramentas de **Teatro** (**Escaleta** e **Props**) e **Livro**
+11. IA de texto integrada ao mundo (incluindo Ollama, Claude, Gemini e OpenAI)
+12. Itens, Linha do tempo, **Grafo de relações** e demais abas
 13. IA de imagem, importação de Google Docs, empacotamento como app de desktop
+14. **Exportação como site estático (somente público):** gera versão navegável em HTML/arquivos apenas das entidades, textos e registros marcados com visibilidade `"público"`, sem nunca expor segredos privados, de mestre ou de jogadores
 
-> **Atenção:** as Etapas 1 a 13 formam a **Fase 1** (app local, em desktop). A **Fase 2** (Atlas Web, contas e mesas online, seção 14) **só começa depois que a Fase 1 estiver pronta e testada**. As regras de preparação da seção 14.1, porém, valem **desde a Etapa 1**.
+> **Atenção:** as Etapas 1 a 14 formam a **Fase 1** (app local, em desktop). A **Fase 2** (Atlas Web, contas e mesas online, seção 14) **só começa depois que a Fase 1 estiver pronta e testada**. As regras de preparação da seção 14.1, porém, valem **desde a Etapa 1**.
 
 ## 12. Como a IA de código deve trabalhar
 
@@ -418,6 +413,9 @@ Construir **uma etapa por vez**, só avançando quando a anterior estiver funcio
 - **Melhorias pós-Fase 1 — Bloco D (`minhas-melhorias` — menu de 4 temas, tema papel, variável única e contraste):**
   - **Botão "Tema" com 4 opções (`src/theme.ts`, `src/components/ThemeSlider.tsx`, `src/index.css`):** controle deslizante substituído pelo botão **Tema** com menu de amostras de cor para **Tema escuro**, **Tema cinza**, **Tema claro** e **Tema papel** (bege envelhecido), fechamento por `Esc` ou clique fora, preferência salva em `atlas_theme_id` (com migração automática de `0`/`1`/`2`) e adaptação de `useAtlasCanvasTheme` para a teia em Konva.
   - **Variável única e contraste acessível (`src/index.css`):** paleta principal definida uma única vez em `:root` (`--accent-rgb: 34, 162, 224` e `--secondary-rgb: 229, 231, 234`) herdada por todos os 4 temas; `--accent-text` escuro nos temas **Claro** (`#0d6ea0`) e **Papel** (`#0b5d8a`), remoção de azul claro em textos pequenos e ajuste de `.primary-button` para `--on-accent`; logotipo em rosa dos ventos (`AtlasLogo.tsx`, `atlas-logo.svg`, `atlas-favicon.svg`) conferido conforme a seção 8.
+- **Melhorias pós-Fase 1 — Bloco E (`minhas-melhorias` — Claude na IA, tela inicial limpa e botão Criar imagem):**
+  - **Claude (Anthropic) em Configurar IA (`shared/ai.ts`, `server/aiProvider.ts`, `server/worldStore.ts`, `AiConfigModal.tsx`):** adicionado provedor `claude` com modelo padrão `claude-sonnet-5-5` (editável), endpoint `https://api.anthropic.com/v1/messages` (`x-api-key` e `anthropic-version`), suporte opcional a `ANTHROPIC_API_KEY`, bloqueio de chaves em backups/exportações/Git, limpeza de chave antiga ao trocar de provedor e solicitação explícita da chave quando faltar.
+  - **Tela inicial e Novo projeto (`App.tsx`, `CreateWorldModal.tsx`):** botão flutuante de **Dados** oculto na tela inicial (mantido dentro dos projetos); removidos os placeholders com textos de exemplo nos campos de nome e descrição; botão **Criar imagem** ao lado de *"Ou enviar imagem do computador"* copia um pedido de capa `900×450` com o nome e o tipo do projeto para a área de transferência e abre o Gemini em nova aba.
 
 ## 14. Fase 2: Atlas Web e mesas online
 
@@ -431,6 +429,9 @@ Para que a Fase 2 não exija refazer o app, a Fase 1 deve seguir estas regras:
 - Dados não devem depender de **caminhos de arquivos do computador** (use referências internas para imagens, que possam ser enviadas à nuvem depois).
 - As **fichas de personagem** e as **rolagens de dados** devem ser módulos independentes da interface, para serem reaproveitados na versão web.
 - O código deve ficar organizado de modo que parte dele (interface, fichas, dados) possa ser compartilhada entre o app desktop e a versão web.
+- **Regra nova (a) — Visibilidade em toda entidade, texto da Escrita e cena da Escaleta:** todo registro criativo tem campo de visibilidade com 4 níveis — **`"privado"`** (padrão para qualquer item novo ou já existente, só o dono vê), **`"mestre"`** (só o mestre numa sala), **`"jogadores"`** (visível aos jogadores da mesa) e **`"público"`** (liberado para site estático / enciclopédia pública) — impedindo vazamento de segredos.
+- **Regra nova (b) — Evento como entidade própria:** cada acontecimento da campanha é salvo como entidade estruturada com sessão vinculada, data no mundo (*in-universe*), texto, lista de entidades envolvidas (relações) e origem (manual, registrada pelo Escudo do Mestre ou extraída de notas), servindo de base compartilhada para o **Diário de campanha** e a **Linha do tempo**.
+- **Regra nova (c) — Estado do Escudo do Mestre separado da tela:** o estado do Escudo (local atual, situação, cartões de personagens, fichas rápidas, iniciativa e notas) fica persistido e sincronizado fora do componente de tela, permitindo abrir o Escudo em uma **segunda janela (segundo monitor)** sempre sincronizada.
 
 ### 14.2 Contas e integração entre Atlas Web e Atlas Desktop
 - O usuário pode **criar uma conta por e-mail e senha** (login com Google como opção futura) e **entrar com a mesma conta no app de desktop e no Atlas Web**.

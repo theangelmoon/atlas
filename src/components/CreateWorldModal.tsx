@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, Sparkles, X } from "lucide-react";
 import {
   COVER_PRESETS,
   WORLD_KIND_LABELS,
@@ -53,6 +53,26 @@ export function CreateWorldModal({ onClose, onCreate }: CreateWorldModalProps) {
   const [coverImage, setCoverImage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [coverNotice, setCoverNotice] = useState<string | null>(null);
+
+  async function handleOpenGeminiCoverHelper() {
+    const projectName = name.trim() || "meu projeto";
+    const kindLabel = WORLD_KIND_LABELS[kind];
+    const extra = tagline.trim() ? ` Tema/premissa: ${tagline.trim()}.` : "";
+    const prompt = `Crie uma imagem de capa horizontal (proporção 16:9 / 900x450 px) sem texto nem letras para um projeto do tipo "${kindLabel}" chamado "${projectName}".${extra} Estilo artístico rico, atmosférico e marcante.`;
+
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCoverNotice(
+        `Pedido copiado para a área de transferência! Cole no Gemini (Ctrl+V), baixe a imagem gerada e envie aqui.`
+      );
+    } catch {
+      setCoverNotice(
+        `Gemini aberto! Use este pedido de capa: ${prompt}`
+      );
+    }
+    window.open("https://gemini.google.com/app", "_blank", "noopener,noreferrer");
+  }
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -117,7 +137,6 @@ export function CreateWorldModal({ onClose, onCreate }: CreateWorldModalProps) {
               id="world-name-input"
               className="field-input"
               type="text"
-              placeholder="Ex.: Valenora, O Mercador de Bruma, Crônicas do Sul..."
               value={name}
               onChange={(event) => setName(event.target.value)}
               autoFocus
@@ -149,7 +168,6 @@ export function CreateWorldModal({ onClose, onCreate }: CreateWorldModalProps) {
               id="world-tagline-input"
               className="field-textarea"
               rows={2}
-              placeholder="Ex.: Casas nobres disputam as últimas minas de sal após a longa seca."
               value={tagline}
               onChange={(event) => setTagline(event.target.value)}
             />
@@ -176,7 +194,7 @@ export function CreateWorldModal({ onClose, onCreate }: CreateWorldModalProps) {
               ))}
             </div>
 
-            <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <label className="btn btn-secondary" style={{ fontSize: "0.84rem", padding: "8px 12px" }}>
                 <ImagePlus size={15} />
                 {coverImage ? "Trocar imagem de capa" : "Ou enviar imagem do computador"}
@@ -187,6 +205,15 @@ export function CreateWorldModal({ onClose, onCreate }: CreateWorldModalProps) {
                   onChange={handleFileChange}
                 />
               </label>
+
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ fontSize: "0.84rem", padding: "8px 12px" }}
+                onClick={() => void handleOpenGeminiCoverHelper()}
+              >
+                <Sparkles size={15} className="accent-icon" /> Criar imagem
+              </button>
 
               {coverImage ? (
                 <button
@@ -199,6 +226,11 @@ export function CreateWorldModal({ onClose, onCreate }: CreateWorldModalProps) {
                 </button>
               ) : null}
             </div>
+            {coverNotice && (
+              <p className="field-help" style={{ marginTop: 8, color: "var(--accent-text)" }}>
+                {coverNotice}
+              </p>
+            )}
             <p className="resolution-hint">
               Recomendado para capa: <strong>900×450 px</strong> (formato horizontal, PNG ou JPG).
             </p>

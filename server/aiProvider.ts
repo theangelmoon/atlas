@@ -66,6 +66,9 @@ export function maskApiKey(key: string): string {
 
 export function resolveEffectiveApiKey(config: StoredAiConfig): string {
   if (config.apiKey.trim()) return config.apiKey.trim();
+  if (config.provider === "claude") {
+    return (process.env.ANTHROPIC_API_KEY || "").trim();
+  }
   if (config.provider === "gemini") {
     return (process.env.GEMINI_API_KEY || "").trim();
   }
@@ -132,6 +135,52 @@ export class StandardAiTextProvider implements AiCombinedProvider {
       const text = (data.message?.content ?? data.response ?? "").trim();
       if (!text) {
         throw new Error("O modelo local não retornou texto.");
+      }
+      return { text, provider, model };
+    }
+
+    if (provider === "claude") {
+      if (!apiKey) {
+        throw new Error(
+          "Configure sua chave de API do Claude (Anthropic) em 'Configurar IA' antes de gerar sugestões."
+        );
+      }
+      const systemPrompt = request.jsonMode
+        ? `${request.systemPrompt}\n\nResponda exclusivamente com um JSON válido, sem texto extra.`
+        : request.systemPrompt;
+
+      const res = await fetch(`${baseUrl}/messages`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        body: JSON.stringify({
+          model,
+          max_tokens: 2048,
+          temperature: request.temperature ?? 0.7,
+          system: systemPrompt,
+          messages: [{ role: "user", content: request.userPrompt }],
+        }),
+      });
+
+      if (!res.ok) {
+        const body = await res.text();
+        throw new Error(`Claude retornou erro (${res.status}): ${body.slice(0, 220)}`);
+      }
+
+      const data = (await res.json()) as {
+        content?: Array<{ type?: string; text?: string }>;
+      };
+      const text = (data.content ?? [])
+        .filter((block) => block.type === "text" || typeof block.text === "string")
+        .map((block) => block.text ?? "")
+        .join("")
+        .trim();
+      if (!text) {
+        throw new Error("O Claude não retornou texto na resposta.");
       }
       return { text, provider, model };
     }

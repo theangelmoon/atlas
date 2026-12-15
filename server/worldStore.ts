@@ -1400,6 +1400,7 @@ export class SqliteWorldRepository implements WorldRepository {
     try {
       const raw = JSON.parse(fs.readFileSync(this.aiConfigPath, "utf8")) as Partial<StoredAiConfig>;
       const provider: AiProviderKind =
+        raw.provider === "claude" ||
         raw.provider === "gemini" ||
         raw.provider === "openai" ||
         raw.provider === "custom_openai"
@@ -4706,6 +4707,7 @@ export class SqliteWorldRepository implements WorldRepository {
     const current = this.readStoredAiConfig();
     const provider: AiProviderKind =
       input.provider === "ollama" ||
+      input.provider === "claude" ||
       input.provider === "gemini" ||
       input.provider === "openai" ||
       input.provider === "custom_openai"
@@ -4726,7 +4728,7 @@ export class SqliteWorldRepository implements WorldRepository {
           ? DEFAULT_URLS_BY_PROVIDER[provider]
           : current.baseUrl;
 
-    let apiKey = current.apiKey;
+    let apiKey = providerChanged ? "" : current.apiKey;
     if (input.clearApiKey) {
       apiKey = "";
     } else if (input.apiKey !== undefined && input.apiKey.trim()) {
