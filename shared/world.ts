@@ -341,6 +341,35 @@ export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
   evento: "Evento",
 };
 
+export type VisibilityLevel = "privado" | "mestre" | "jogadores" | "público";
+
+export const VISIBILITY_OPTIONS: VisibilityLevel[] = [
+  "privado",
+  "mestre",
+  "jogadores",
+  "público",
+];
+
+export const VISIBILITY_LABELS: Record<VisibilityLevel, string> = {
+  privado: "Privado",
+  mestre: "Só mestre",
+  jogadores: "Jogadores",
+  público: "Público",
+};
+
+export function normalizeVisibility(raw: unknown): VisibilityLevel {
+  switch (raw) {
+    case "mestre":
+    case "jogadores":
+    case "público":
+      return raw;
+    case "publico":
+      return "público";
+    default:
+      return "privado";
+  }
+}
+
 export interface WorldEntity {
   id: string;
   type: EntityType;
@@ -349,6 +378,7 @@ export interface WorldEntity {
   imageAssetId: string | null;
   imageUrl: string | null;
   data: Record<string, string>;
+  visibility: VisibilityLevel;
   createdAt: string;
   updatedAt: string;
 }
@@ -359,6 +389,7 @@ export interface CreateEntityInput {
   summary?: string;
   imageDataUrl?: string | null;
   data?: Record<string, string>;
+  visibility?: VisibilityLevel;
 }
 
 export interface UpdateEntityInput {
@@ -367,6 +398,7 @@ export interface UpdateEntityInput {
   summary?: string;
   imageDataUrl?: string | null;
   data?: Record<string, string>;
+  visibility?: VisibilityLevel;
 }
 
 export type RelationKind =

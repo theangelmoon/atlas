@@ -87,9 +87,12 @@ import {
 } from "../../shared/writing";
 import {
   ENTITY_TYPE_LABELS,
+  VISIBILITY_LABELS,
+  VISIBILITY_OPTIONS,
   extractWikiMentions,
   type DeletedEntitySnapshot,
   type EntityRelation,
+  type VisibilityLevel,
   type WorldEntity,
   type WorldKind,
 } from "../types";
@@ -747,7 +750,7 @@ export function WritingTab({
 
   async function handleDocMetadataUpdate(
     docId: string,
-    patch: { format?: WritingDocFormat; kind?: WritingDocKind }
+    patch: { format?: WritingDocFormat; kind?: WritingDocKind; visibility?: VisibilityLevel }
   ) {
     try {
       const updated = await updateWritingDocument(worldId, docId, patch);
@@ -2292,6 +2295,23 @@ export function WritingTab({
                         <option value="cronica">Crônica / Lore</option>
                       )}
                       {activeDoc.kind === "nota" && <option value="nota">Texto livre</option>}
+                    </select>
+                    <select
+                      className="select-input tw-mini-select"
+                      aria-label="Visibilidade do texto"
+                      title="Visibilidade deste texto"
+                      value={activeDoc.visibility}
+                      onChange={(e) =>
+                        void handleDocMetadataUpdate(activeDoc.id, {
+                          visibility: e.target.value as VisibilityLevel,
+                        })
+                      }
+                    >
+                      {VISIBILITY_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {VISIBILITY_LABELS[opt]}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <span>{activeDoc.wordCount} palavras</span>

@@ -10,11 +10,14 @@ import {
   ENTITY_PROMPTS_BY_TYPE,
   ENTITY_TYPE_LABELS,
   RELATION_KIND_INFO,
+  VISIBILITY_LABELS,
+  VISIBILITY_OPTIONS,
   extractWikiMentions,
   type DeletedEntitySnapshot,
   type EntityRelation,
   type EntityType,
   type RelationKind,
+  type VisibilityLevel,
   type WorldEntity,
 } from "../types";
 import { AiImageModal } from "./AiImageModal";
@@ -70,6 +73,7 @@ export function EntityDetailDrawer({
   const [type, setType] = useState<EntityType>(entity.type);
   const [summary, setSummary] = useState(entity.summary);
   const [dataMap, setDataMap] = useState<Record<string, string>>(entity.data);
+  const [visibility, setVisibility] = useState<VisibilityLevel>(entity.visibility);
   const [showCropper, setShowCropper] = useState(false);
   const [showAiImageModal, setShowAiImageModal] = useState(false);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
@@ -88,6 +92,7 @@ export function EntityDetailDrawer({
     setType(entity.type);
     setSummary(entity.summary);
     setDataMap(entity.data);
+    setVisibility(entity.visibility);
     setShowCropper(false);
     setError(null);
     setSaveState("saved");
@@ -112,6 +117,7 @@ export function EntityDetailDrawer({
     type: EntityType;
     summary: string;
     data: Record<string, string>;
+    visibility?: VisibilityLevel;
   }) {
     if (debounceRef.current !== null) {
       window.clearTimeout(debounceRef.current);
@@ -128,6 +134,7 @@ export function EntityDetailDrawer({
           type: next.type,
           summary: next.summary,
           data: next.data,
+          visibility: next.visibility ?? visibility,
         });
         await onDataChanged();
         setSaveState("saved");
@@ -397,6 +404,28 @@ export function EntityDetailDrawer({
               ))}
             </select>
           </div>
+        </div>
+
+        <div className="field-group">
+          <label className="field-label" htmlFor="entity-drawer-visibility">
+            Visibilidade
+          </label>
+          <select
+            id="entity-drawer-visibility"
+            className="field-input"
+            value={visibility}
+            onChange={(event) => {
+              const next = event.target.value as VisibilityLevel;
+              setVisibility(next);
+              scheduleSave({ name, type, summary, data: dataMap, visibility: next });
+            }}
+          >
+            {VISIBILITY_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {VISIBILITY_LABELS[opt]}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="field-group">

@@ -133,6 +133,7 @@ import {
   DEFAULT_TABS_BY_KIND,
   extractWikiMentions,
   normalizeEnabledTabs,
+  normalizeVisibility,
   type CoverPreset,
   type CreateEntityInput,
   type CreateMapInput,
@@ -184,6 +185,7 @@ interface EntityRow {
   summary: string;
   image_asset_id: string | null;
   data_json: string;
+  visibility?: string;
   created_at: string;
   updated_at: string;
 }
@@ -309,6 +311,7 @@ interface WritingDocumentRow {
   parent_id: string | null;
   kind: string;
   format?: string;
+  visibility?: string;
   title: string;
   summary: string;
   sort_order: number;
@@ -455,6 +458,7 @@ function initAndMigrateSchema(db: DatabaseSync): void {
       summary TEXT NOT NULL DEFAULT '',
       image_asset_id TEXT,
       data_json TEXT NOT NULL DEFAULT '{}',
+      visibility TEXT NOT NULL DEFAULT 'privado',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -602,6 +606,7 @@ function initAndMigrateSchema(db: DatabaseSync): void {
       parent_id TEXT,
       kind TEXT NOT NULL DEFAULT 'capitulo',
       format TEXT NOT NULL DEFAULT '',
+      visibility TEXT NOT NULL DEFAULT 'privado',
       title TEXT NOT NULL,
       summary TEXT NOT NULL DEFAULT '',
       sort_order INTEGER NOT NULL DEFAULT 0,
@@ -680,6 +685,14 @@ function initAndMigrateSchema(db: DatabaseSync): void {
     db.exec(`ALTER TABLE writing_documents ADD COLUMN format TEXT NOT NULL DEFAULT '';`);
   }
 
+  if (!hasColumn(db, "entities", "visibility")) {
+    db.exec(`ALTER TABLE entities ADD COLUMN visibility TEXT NOT NULL DEFAULT 'privado';`);
+  }
+
+  if (!hasColumn(db, "writing_documents", "visibility")) {
+    db.exec(`ALTER TABLE writing_documents ADD COLUMN visibility TEXT NOT NULL DEFAULT 'privado';`);
+  }
+
   const row = db
     .prepare(
       `SELECT world_id, kind, cover_preset, cover_asset_id, cover_image, created_at, updated_at
@@ -747,6 +760,7 @@ function mapEntityRow(worldId: string, row: EntityRow): WorldEntity {
       ? `/api/worlds/${encodeURIComponent(worldId)}/assets/${encodeURIComponent(imageAssetId)}`
       : null,
     data,
+    visibility: normalizeVisibility(row.visibility),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -755,7 +769,7 @@ function mapEntityRow(worldId: string, row: EntityRow): WorldEntity {
 function readEntityById(db: DatabaseSync, worldId: string, entityId: string): WorldEntity | null {
   const row = db
     .prepare(
-      `SELECT id, type, name, summary, image_asset_id, data_json, created_at, updated_at
+      `SELECT id, type, name, summary, image_asset_id, data_json, visibility, created_at, updated_at
        FROM entities WHERE id = ?`
     )
     .get(entityId) as EntityRow | undefined;
@@ -1345,12 +1359,13 @@ function insertEntityInDb(db: DatabaseSync, worldId: string, input: CreateEntity
   const data = input.data ?? {};
   const dataJson = JSON.stringify(data);
   const imageAssetId = saveImageAsset(db, input.imageDataUrl, null);
+  const visibility = normalizeVisibility(input.visibility);
   const now = new Date().toISOString();
 
   db.prepare(
-    `INSERT INTO entities (id, type, name, summary, image_asset_id, data_json, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, type, trimmedName, summary, imageAssetId, dataJson, now, now);
+    `INSERT INTO entities (id, type, name, summary, image_asset_id, data_json, visibility, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, type, trimmedName, summary, imageAssetId, dataJson, visibility, now, now);
 
   syncMentionRelations(db, id, summary, data);
   db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
@@ -1802,7 +1817,7 @@ export class SqliteWorldRepository implements WorldRepository {
     return withWorldDb(filePath, (db) => {
       const rows = db
         .prepare(
-          `SELECT id, type, name, summary, image_asset_id, data_json, created_at, updated_at
+          `SELECT id, type, name, summary, image_asset_id, data_json, visibility, created_at, updated_at
            FROM entities
            ORDER BY name COLLATE NOCASE ASC`
         )
@@ -1845,14 +1860,25 @@ export class SqliteWorldRepository implements WorldRepository {
       const nextType = input.type !== undefined ? normalizeEntityType(input.type) : current.type;
       const nextSummary = input.summary !== undefined ? input.summary : current.summary;
       const nextData = input.data !== undefined ? { ...current.data, ...input.data } : current.data;
+      const nextVisibility =
+        input.visibility !== undefined ? normalizeVisibility(input.visibility) : current.visibility;
       const nextImageAssetId = saveImageAsset(db, input.imageDataUrl, current.imageAssetId);
       const now = new Date().toISOString();
 
       db.prepare(
         `UPDATE entities
-         SET type = ?, name = ?, summary = ?, image_asset_id = ?, data_json = ?, updated_at = ?
+         SET type = ?, name = ?, summary = ?, image_asset_id = ?, data_json = ?, visibility = ?, updated_at = ?
          WHERE id = ?`
-      ).run(nextType, nextName, nextSummary, nextImageAssetId, JSON.stringify(nextData), now, safeEntityId);
+      ).run(
+        nextType,
+        nextName,
+        nextSummary,
+        nextImageAssetId,
+        JSON.stringify(nextData),
+        nextVisibility,
+        now,
+        safeEntityId
+      );
 
       if (current.imageAssetId && current.imageAssetId !== nextImageAssetId) {
         deleteAssetIfUnused(db, current.imageAssetId);
@@ -1933,8 +1959,8 @@ export class SqliteWorldRepository implements WorldRepository {
       const now = new Date().toISOString();
 
       db.prepare(
-        `INSERT INTO entities (id, type, name, summary, image_asset_id, data_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO entities (id, type, name, summary, image_asset_id, data_json, visibility, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         safeId,
         normalizeEntityType(entity.type),
@@ -1942,6 +1968,7 @@ export class SqliteWorldRepository implements WorldRepository {
         entity.summary ?? "",
         restoredAssetId,
         JSON.stringify(entity.data ?? {}),
+        normalizeVisibility(entity.visibility),
         entity.createdAt || now,
         now
       );
@@ -3743,8 +3770,8 @@ export class SqliteWorldRepository implements WorldRepository {
 
         const validEntityIds = new Set<string>();
         const insertEnt = db.prepare(
-          `INSERT OR REPLACE INTO entities (id, type, name, summary, image_asset_id, data_json, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT OR REPLACE INTO entities (id, type, name, summary, image_asset_id, data_json, visibility, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
         );
         for (const ent of bundle.entities ?? []) {
           const eid = typeof ent.id === "string" && UUID_RE.test(ent.id) ? ent.id : crypto.randomUUID();
@@ -3756,6 +3783,7 @@ export class SqliteWorldRepository implements WorldRepository {
             ent.summary ?? "",
             null,
             JSON.stringify(ent.data ?? {}),
+            normalizeVisibility(ent.visibility),
             ent.createdAt || now,
             ent.updatedAt || now
           );
@@ -3872,8 +3900,8 @@ export class SqliteWorldRepository implements WorldRepository {
           }
           const insertDoc = db.prepare(
             `INSERT OR REPLACE INTO writing_documents (
-              id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              id, parent_id, kind, format, visibility, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           );
           bundle.writingDocuments.forEach((doc, idx) => {
             const did = docIdMap.get(doc.id) ?? crypto.randomUUID();
@@ -3886,6 +3914,7 @@ export class SqliteWorldRepository implements WorldRepository {
               parentId,
               normalizeWritingDocKind(doc.kind),
               fmt,
+              normalizeVisibility(doc.visibility),
               (doc.title || "Sem título").trim(),
               doc.summary ?? "",
               doc.sortOrder ?? idx,
@@ -3915,6 +3944,7 @@ export class SqliteWorldRepository implements WorldRepository {
               id: typeof s.id === "string" && UUID_RE.test(s.id) ? s.id : crypto.randomUUID(),
               title: typeof s.title === "string" ? s.title : "Cena sem título",
               notes: typeof s.notes === "string" ? s.notes : "",
+              visibility: normalizeVisibility(s.visibility),
               createdAt: typeof s.createdAt === "string" && s.createdAt ? s.createdAt : now,
               updatedAt: typeof s.updatedAt === "string" && s.updatedAt ? s.updatedAt : now,
             }));
@@ -4018,7 +4048,7 @@ export class SqliteWorldRepository implements WorldRepository {
       const worldKind = readWorldKindFromDb(db);
       const rows = db
         .prepare(
-          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, visibility, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents
            ORDER BY sort_order ASC, created_at ASC`
         )
@@ -4116,6 +4146,7 @@ export class SqliteWorldRepository implements WorldRepository {
             id: typeof item.id === "string" && UUID_RE.test(item.id) ? item.id : crypto.randomUUID(),
             title: typeof item.title === "string" ? item.title : "Cena sem título",
             notes: typeof item.notes === "string" ? item.notes : "",
+            visibility: normalizeVisibility(item.visibility),
             createdAt: typeof item.createdAt === "string" && item.createdAt ? item.createdAt : now,
             updatedAt: typeof item.updatedAt === "string" && item.updatedAt ? item.updatedAt : now,
           }));
@@ -4139,6 +4170,7 @@ export class SqliteWorldRepository implements WorldRepository {
           id: typeof item.id === "string" && UUID_RE.test(item.id) ? item.id : crypto.randomUUID(),
           title: typeof item.title === "string" ? item.title : "Cena sem título",
           notes: typeof item.notes === "string" ? item.notes : "",
+          visibility: normalizeVisibility(item.visibility),
           createdAt: typeof item.createdAt === "string" && item.createdAt ? item.createdAt : now,
           updatedAt: now,
         }));
@@ -4174,37 +4206,39 @@ export class SqliteWorldRepository implements WorldRepository {
 
     return withWorldDb(filePath, (db) => {
       const worldKind = readWorldKindFromDb(db);
-      const format = resolveWritingDocFormat(input.format, worldKind);
-      const maxOrderRow = db
-        .prepare(`SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM writing_documents`)
-        .get() as { max_order: number } | undefined;
-      const sortOrder =
-        input.sortOrder !== undefined ? input.sortOrder : Number(maxOrderRow?.max_order ?? -1) + 1;
+    const format = resolveWritingDocFormat(input.format, worldKind);
+    const visibility = normalizeVisibility(input.visibility);
+    const maxOrderRow = db
+      .prepare(`SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM writing_documents`)
+      .get() as { max_order: number } | undefined;
+    const sortOrder =
+      input.sortOrder !== undefined ? input.sortOrder : Number(maxOrderRow?.max_order ?? -1) + 1;
 
-      db.prepare(
-        `INSERT INTO writing_documents (
-           id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(
-        id,
-        input.parentId && UUID_RE.test(input.parentId) ? input.parentId : null,
-        kind,
-        format,
-        trimmedTitle,
-        (input.summary ?? "").trim(),
-        sortOrder,
-        JSON.stringify(contentJson),
-        plainText,
-        wordCount,
-        Math.max(50, Math.trunc(Number(input.dailyWordGoal) || 500)),
-        now,
-        now
-      );
+    db.prepare(
+      `INSERT INTO writing_documents (
+         id, parent_id, kind, format, visibility, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      id,
+      input.parentId && UUID_RE.test(input.parentId) ? input.parentId : null,
+      kind,
+      format,
+      visibility,
+      trimmedTitle,
+      (input.summary ?? "").trim(),
+      sortOrder,
+      JSON.stringify(contentJson),
+      plainText,
+      wordCount,
+      Math.max(50, Math.trunc(Number(input.dailyWordGoal) || 500)),
+      now,
+      now
+    );
 
       db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
       const row = db
         .prepare(
-          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, visibility, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents WHERE id = ?`
         )
         .get(id) as unknown as WritingDocumentRow;
@@ -4225,7 +4259,7 @@ export class SqliteWorldRepository implements WorldRepository {
       const worldKind = readWorldKindFromDb(db);
       const current = db
         .prepare(
-          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, visibility, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents WHERE id = ?`
         )
         .get(safeId) as unknown as WritingDocumentRow | undefined;
@@ -4237,6 +4271,8 @@ export class SqliteWorldRepository implements WorldRepository {
       const nextWordCount = countWords(nextPlain);
       const nextFormat =
         input.format !== undefined ? normalizeWritingDocFormat(input.format, worldKind) : mapped.format;
+      const nextVisibility =
+        input.visibility !== undefined ? normalizeVisibility(input.visibility) : mapped.visibility;
       const now = new Date().toISOString();
 
       db.prepare(
@@ -4244,6 +4280,7 @@ export class SqliteWorldRepository implements WorldRepository {
            parent_id = ?,
            kind = ?,
            format = ?,
+           visibility = ?,
            title = ?,
            summary = ?,
            sort_order = ?,
@@ -4257,6 +4294,7 @@ export class SqliteWorldRepository implements WorldRepository {
         input.parentId !== undefined ? input.parentId : mapped.parentId,
         input.kind !== undefined ? normalizeWritingDocKind(input.kind) : mapped.kind,
         nextFormat,
+        nextVisibility,
         input.title !== undefined ? input.title.trim() || mapped.title : mapped.title,
         input.summary !== undefined ? input.summary.trim() : mapped.summary,
         input.sortOrder !== undefined ? Math.trunc(input.sortOrder) : mapped.sortOrder,
@@ -4273,7 +4311,7 @@ export class SqliteWorldRepository implements WorldRepository {
       db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
       const row = db
         .prepare(
-          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, visibility, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents WHERE id = ?`
         )
         .get(safeId) as unknown as WritingDocumentRow;
@@ -4301,7 +4339,7 @@ export class SqliteWorldRepository implements WorldRepository {
 
       const rows = db
         .prepare(
-          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, visibility, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents
            ORDER BY sort_order ASC, created_at ASC`
         )
@@ -4319,7 +4357,7 @@ export class SqliteWorldRepository implements WorldRepository {
       const worldKind = readWorldKindFromDb(db);
       const current = db
         .prepare(
-          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, visibility, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents WHERE id = ?`
         )
         .get(safeId) as unknown as WritingDocumentRow | undefined;
@@ -4346,15 +4384,17 @@ export class SqliteWorldRepository implements WorldRepository {
     return withWorldDb(filePath, (db) => {
       const worldKind = readWorldKindFromDb(db);
       const format = resolveWritingDocFormat(snapshot.format, worldKind);
+      const visibility = normalizeVisibility(snapshot.visibility);
       db.prepare(
         `INSERT OR REPLACE INTO writing_documents (
-           id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           id, parent_id, kind, format, visibility, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         safeId,
         snapshot.parentId,
         normalizeWritingDocKind(snapshot.kind),
         format,
+        visibility,
         snapshot.title,
         snapshot.summary ?? "",
         snapshot.sortOrder ?? 0,
@@ -4369,7 +4409,7 @@ export class SqliteWorldRepository implements WorldRepository {
       db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
       const row = db
         .prepare(
-          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, visibility, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents WHERE id = ?`
         )
         .get(safeId) as unknown as WritingDocumentRow;
@@ -4491,7 +4531,7 @@ export class SqliteWorldRepository implements WorldRepository {
 
       const docRow = db
         .prepare(
-          `SELECT id, parent_id, kind, format, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
+          `SELECT id, parent_id, kind, format, visibility, title, summary, sort_order, content_json, plain_text, word_count, daily_word_goal, created_at, updated_at
            FROM writing_documents WHERE id = ?`
         )
         .get(safeDocId) as unknown as WritingDocumentRow;
@@ -5365,6 +5405,7 @@ function mapWritingDocumentRow(
     parentId: row.parent_id ?? null,
     kind: normalizeWritingDocKind(row.kind),
     format: resolveWritingDocFormat(row.format, worldKind),
+    visibility: normalizeVisibility(row.visibility),
     title: row.title,
     summary: row.summary ?? "",
     sortOrder: Number(row.sort_order ?? 0),

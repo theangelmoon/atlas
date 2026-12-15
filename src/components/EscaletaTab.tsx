@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { getEscaleta, updateEscaleta } from "../api/worlds";
 import type { EscaletaScene } from "../../shared/writing";
+import { VISIBILITY_LABELS, VISIBILITY_OPTIONS, type VisibilityLevel } from "../types";
 
 interface EscaletaTabProps {
   worldId: string;
@@ -86,6 +87,7 @@ export function EscaletaTab({ worldId }: EscaletaTabProps) {
       id: crypto.randomUUID(),
       title: `Cena ${scenes.length + 1}`,
       notes: "",
+      visibility: "privado",
       createdAt: now,
       updatedAt: now,
     };
@@ -94,11 +96,19 @@ export function EscaletaTab({ worldId }: EscaletaTabProps) {
     void persistImmediately(next);
   }
 
-  function handleUpdateScene(sceneId: string, patch: { title?: string; notes?: string }) {
+  function handleUpdateScene(
+    sceneId: string,
+    patch: { title?: string; notes?: string; visibility?: VisibilityLevel },
+    immediate = false
+  ) {
     const now = new Date().toISOString();
     const next = scenes.map((s) => (s.id === sceneId ? { ...s, ...patch, updatedAt: now } : s));
     setScenes(next);
-    schedulePersist(next);
+    if (immediate) {
+      void persistImmediately(next);
+    } else {
+      schedulePersist(next);
+    }
   }
 
   function handleMoveScene(sceneId: string, direction: -1 | 1) {
@@ -222,6 +232,25 @@ export function EscaletaTab({ worldId }: EscaletaTabProps) {
                 </div>
 
                 <div className="escaleta-card-actions">
+                  <select
+                    className="select-input tw-mini-select"
+                    aria-label={`Visibilidade da cena ${idx + 1}`}
+                    title="Visibilidade desta cena"
+                    value={scene.visibility}
+                    onChange={(e) =>
+                      handleUpdateScene(
+                        scene.id,
+                        { visibility: e.target.value as VisibilityLevel },
+                        true
+                      )
+                    }
+                  >
+                    {VISIBILITY_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {VISIBILITY_LABELS[opt]}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="button"
                     className="icon-button"

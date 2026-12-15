@@ -1,3 +1,5 @@
+import type { VisibilityLevel } from "./world.js";
+
 export type WritingDocKind =
   | "sem_classificacao"
   | "capitulo"
@@ -79,6 +81,7 @@ export interface WritingDocument {
   parentId: string | null;
   kind: WritingDocKind;
   format: WritingDocFormat;
+  visibility: VisibilityLevel;
   title: string;
   summary: string;
   sortOrder: number;
@@ -94,6 +97,7 @@ export interface CreateWritingDocumentInput {
   parentId?: string | null;
   kind?: WritingDocKind;
   format?: WritingDocFormat;
+  visibility?: VisibilityLevel;
   title: string;
   summary?: string;
   sortOrder?: number;
@@ -105,6 +109,7 @@ export interface UpdateWritingDocumentInput {
   parentId?: string | null;
   kind?: WritingDocKind;
   format?: WritingDocFormat;
+  visibility?: VisibilityLevel;
   title?: string;
   summary?: string;
   sortOrder?: number;
@@ -384,6 +389,7 @@ export interface EscaletaScene {
   id: string;
   title: string;
   notes: string;
+  visibility: VisibilityLevel;
   createdAt: string;
   updatedAt: string;
 }
