@@ -24,6 +24,7 @@ import { EntityCollectionTab } from "./EntityCollectionTab";
 import { EscaletaTab } from "./EscaletaTab";
 import { FloatingQuickCapture } from "./FloatingQuickCapture";
 import { GmScreenTab } from "./GmScreenTab";
+import { GraphTab } from "./GraphTab";
 import { ItemsTab } from "./ItemsTab";
 import { MapTab } from "./MapTab";
 import { RadarTab } from "./RadarTab";
@@ -662,6 +663,13 @@ export function WorldWorkspace({
             worldId={world.id}
             worldKind={world.kind}
             onEntitiesCountChange={setEntityCount}
+          />
+        ) : activeTab === "grafo" ? (
+          <GraphTab
+            worldId={world.id}
+            worldKind={world.kind}
+            onEntitiesCountChange={setEntityCount}
+            onNavigateTab={(tabId) => setActiveTab(tabId)}
           />
         ) : activeTab === "escrita" ? (
           <WritingTab

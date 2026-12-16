@@ -6392,6 +6392,70 @@ code {
   min-width: 240px;
 }
 
+/* Grafo de relações e teia unificada */
+.graph-tab-root {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.graph-header-card {
+  padding: 16px 18px;
+}
+
+.graph-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+}
+
+.graph-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.graph-filter-pills .gm-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.graph-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.graph-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.relation-graph-canvas {
+  min-height: 520px;
+}
+
+.graph-dense-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--text-primary);
+  font-size: 0.84rem;
+}
+
+
 
 
 

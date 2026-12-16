@@ -25,7 +25,7 @@ export const WORLD_TAB_GROUPS: WorldTabGroupDefinition[] = [
   {
     id: "world_building",
     label: "World Building",
-    description: "Locais e mapas, casas, cenários, itens, fichas, dados, escudo, sessões e diário.",
+    description: "Locais e mapas, casas, cenários, itens, fichas, dados, escudo, sessões, diário e grafo.",
   },
   {
     id: "teatro",
@@ -53,6 +53,7 @@ export type WorldTabId =
   | "escudo"
   | "sessoes"
   | "diario"
+  | "grafo"
   | "escaleta"
   | "props"
   | "notas"
@@ -175,6 +176,14 @@ export const WORLD_TABS: WorldTabDefinition[] = [
     stage: 8,
     defaultFor: ["rpg"],
   },
+  {
+    id: "grafo",
+    label: "Grafo",
+    description: "Rede de relações entre personagens, casas, locais e eventos.",
+    group: "world_building",
+    stage: 12,
+    defaultFor: ["rpg"],
+  },
 
   // Grupo Teatro
   {
@@ -228,6 +237,7 @@ export const DEFAULT_TABS_BY_KIND: Record<WorldKind, WorldTabId[]> = {
     "escudo",
     "sessoes",
     "diario",
+    "grafo",
     "radar",
   ],
   teatro: [
@@ -475,8 +485,8 @@ export const RELATION_KIND_INFO: Record<
   rival_de: { label: "É rival de", color: "#e05363", category: "rivalidade" },
   governa: { label: "Governa", color: "#e5a93c", category: "aliança" },
   subordinada_a: { label: "Responde a", color: "#22a2e0", category: "aliança" },
-  mora_em: { label: "Fica / Mora em", color: "#22a2e0", category: "neutro" },
-  desconfia_de: { label: "Desconfia de", color: "#e08a3c", category: "rivalidade" },
+  mora_em: { label: "Fica / Mora em", color: "#d958a6", category: "neutro" },
+  desconfia_de: { label: "Desconfia de", color: "#f07c3e", category: "rivalidade" },
   ligada_a: { label: "Ligada a", color: "#9b72e8", category: "neutro" },
 };
 
