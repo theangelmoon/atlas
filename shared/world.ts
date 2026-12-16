@@ -25,7 +25,7 @@ export const WORLD_TAB_GROUPS: WorldTabGroupDefinition[] = [
   {
     id: "world_building",
     label: "World Building",
-    description: "Locais e mapas, casas, cenários, itens, fichas, dados, escudo e sessões.",
+    description: "Locais e mapas, casas, cenários, itens, fichas, dados, escudo, sessões e diário.",
   },
   {
     id: "teatro",
@@ -52,6 +52,7 @@ export type WorldTabId =
   | "dados"
   | "escudo"
   | "sessoes"
+  | "diario"
   | "escaleta"
   | "props"
   | "notas"
@@ -166,6 +167,14 @@ export const WORLD_TABS: WorldTabDefinition[] = [
     stage: 8,
     defaultFor: ["rpg"],
   },
+  {
+    id: "diario",
+    label: "Diário",
+    description: "Cronologia de acontecimentos por sessão conectada às entidades por [[Nome]].",
+    group: "world_building",
+    stage: 8,
+    defaultFor: ["rpg"],
+  },
 
   // Grupo Teatro
   {
@@ -218,6 +227,7 @@ export const DEFAULT_TABS_BY_KIND: Record<WorldKind, WorldTabId[]> = {
     "dados",
     "escudo",
     "sessoes",
+    "diario",
     "radar",
   ],
   teatro: [
@@ -394,6 +404,7 @@ export function normalizeEventOrigin(raw: unknown): EventOrigin {
 export interface EventMetadata {
   sessionId: string;
   worldDate: string;
+  timeLabel: string;
   text: string;
   consequence: string;
   era: string;
@@ -407,6 +418,7 @@ export function readEventMetadata(entity: WorldEntity): EventMetadata {
   return {
     sessionId: (data.sessao_id ?? "").trim(),
     worldDate: (data.quando ?? "").trim(),
+    timeLabel: (data.hora ?? "").trim(),
     text: (data.texto ?? data.notas ?? "").trim(),
     consequence: (data.consequencia ?? "").trim(),
     era: (data.era ?? "Presente").trim() || "Presente",

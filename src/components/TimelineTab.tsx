@@ -16,6 +16,7 @@ import {
   listRelations,
   listSessions,
   restoreEntity,
+  subscribeWorldEvents,
   updateEntity,
 } from "../api/worlds";
 import type { SessionLog } from "../../shared/sessions";
@@ -92,6 +93,20 @@ export function TimelineTab({
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    return subscribeWorldEvents(worldId, (ev) => {
+      if (
+        ev.scope === "entities" ||
+        ev.scope === "relations" ||
+        ev.scope === "sessions" ||
+        ev.scope === "gm_screen" ||
+        ev.scope === "world"
+      ) {
+        void loadAll();
+      }
+    });
+  }, [worldId, loadAll]);
 
   const entityMap = useMemo(() => {
     const map = new Map<string, WorldEntity>();
@@ -289,6 +304,9 @@ export function TimelineTab({
                       <span className="entity-type-badge">
                         {meta.worldDate || `Marco #${fullIdx + 1}`}
                       </span>
+                      {meta.timeLabel && (
+                        <span className="entity-type-badge">{meta.timeLabel}</span>
+                      )}
                       <select
                         className="select-input timeline-era-select"
                         value={currentEra}

@@ -18,6 +18,7 @@ import { AtlasLogo } from "./AtlasLogo";
 import { BackupAndExportModal } from "./BackupAndExportModal";
 import { compressCoverImage } from "./CreateWorldModal";
 import { DiceRollerPanel } from "./DiceRollerPanel";
+import { DiaryTab } from "./DiaryTab";
 import { EntitiesDirectory } from "./EntitiesDirectory";
 import { EntityCollectionTab } from "./EntityCollectionTab";
 import { EscaletaTab } from "./EscaletaTab";
@@ -651,6 +652,15 @@ export function WorldWorkspace({
             worldId={world.id}
             worldKind={world.kind}
             captureRefreshToken={captureRefreshToken}
+            onEntitiesCountChange={setEntityCount}
+            onOpenDiaryTab={
+              enabledTabs.includes("diario") ? () => setActiveTab("diario") : undefined
+            }
+          />
+        ) : activeTab === "diario" ? (
+          <DiaryTab
+            worldId={world.id}
+            worldKind={world.kind}
             onEntitiesCountChange={setEntityCount}
           />
         ) : activeTab === "escrita" ? (

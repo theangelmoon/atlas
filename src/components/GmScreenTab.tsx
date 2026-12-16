@@ -26,10 +26,12 @@ import {
   Trash2,
   UserPlus,
   X,
+  Zap,
 } from "lucide-react";
 import {
   createEntity,
   createQuickCreatureTemplate,
+  createRelation,
   deleteEntity,
   deleteQuickCreatureTemplate,
   listSessions,
@@ -153,6 +155,12 @@ export function GmScreenTab({
   const [showAiImprovModal, setShowAiImprovModal] = useState(false);
   const [showQuickSearch, setShowQuickSearch] = useState(false);
   const [showQuickCreatureModal, setShowQuickCreatureModal] = useState(false);
+  const [showInlineQuickNote, setShowInlineQuickNote] = useState(false);
+  const [inlineQuickNoteDraft, setInlineQuickNoteDraft] = useState("");
+  const [inlineQuickNoteVisibility, setInlineQuickNoteVisibility] =
+    useState<VisibilityLevel>("privado");
+  const [savingInlineQuickNote, setSavingInlineQuickNote] = useState(false);
+  const [autoLogLocations, setAutoLogLocations] = useState(true);
   const [editingCreature, setEditingCreature] = useState<QuickCreature | null>(null);
   const [showLogEventModal, setShowLogEventModal] = useState(false);
   const [sessionsList, setSessionsList] = useState<SessionLog[]>([]);
@@ -276,24 +284,95 @@ export function GmScreenTab({
     }
   }
 
+  async function resolveLatestSessionId(): Promise<string> {
+    if (sessionsList.length > 0) {
+      return [...sessionsList].sort((a, b) => {
+        const na = a.sessionNumber ?? -1;
+        const nb = b.sessionNumber ?? -1;
+        if (na !== nb) return nb - na;
+        return (b.playedDate || b.createdAt).localeCompare(a.playedDate || a.createdAt);
+      })[0].id;
+    }
+    try {
+      const res = await listSessions(worldId);
+      setSessionsList(res.sessions);
+      if (res.sessions.length === 0) return "";
+      return [...res.sessions].sort((a, b) => {
+        const na = a.sessionNumber ?? -1;
+        const nb = b.sessionNumber ?? -1;
+        if (na !== nb) return nb - na;
+        return (b.playedDate || b.createdAt).localeCompare(a.playedDate || a.createdAt);
+      })[0].id;
+    } catch {
+      return "";
+    }
+  }
+
+  async function createGmDiaryEvent(params: {
+    title: string;
+    text: string;
+    worldDate?: string;
+    sessionId?: string;
+    visibility?: VisibilityLevel;
+    extraTargetIds?: string[];
+  }): Promise<WorldEntity> {
+    const now = new Date();
+    const timeLabel = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const sessionId =
+      params.sessionId !== undefined ? params.sessionId : await resolveLatestSessionId();
+    const cleanText = params.text.trim();
+    const created = await createEntity(worldId, {
+      type: "evento",
+      name: params.title.trim(),
+      summary: cleanText.slice(0, 180),
+      visibility: params.visibility ?? "privado",
+      data: {
+        origem: "gm_screen",
+        sessao_id: sessionId,
+        quando: (params.worldDate ?? "").trim(),
+        hora: timeLabel,
+        texto: cleanText,
+        era: "Presente",
+      },
+    });
+
+    const entityByLower = new Map(entities.map((e) => [e.name.trim().toLowerCase(), e]));
+    const targetIds = new Set<string>(params.extraTargetIds ?? []);
+    for (const mention of extractWikiMentions(`${params.title}\n${cleanText}`)) {
+      const found = entityByLower.get(mention.trim().toLowerCase());
+      if (found) {
+        targetIds.add(found.id);
+      }
+    }
+
+    await Promise.all(
+      Array.from(targetIds)
+        .filter((id) => id !== created.id)
+        .map((targetId) =>
+          createRelation(worldId, {
+            fromEntityId: created.id,
+            toEntityId: targetId,
+            relationType: "ligada_a",
+            notes: "Registrado pelo Escudo do Mestre",
+          })
+        )
+    );
+
+    return created;
+  }
+
   async function handleSubmitLogEvent(event: React.FormEvent) {
     event.preventDefault();
     const cleanTitle = logEventTitle.trim();
     if (!cleanTitle) return;
     try {
       setLoggingEvent(true);
-      await createEntity(worldId, {
-        type: "evento",
-        name: cleanTitle,
-        summary: logEventText.trim().slice(0, 180),
+      await createGmDiaryEvent({
+        title: cleanTitle,
+        text: logEventText,
+        worldDate: logEventWorldDate,
+        sessionId: logEventSessionId,
         visibility: logEventVisibility,
-        data: {
-          origem: "gm_screen",
-          sessao_id: logEventSessionId,
-          quando: logEventWorldDate.trim(),
-          texto: logEventText.trim(),
-          era: "Presente",
-        },
       });
       await loadAll();
       setShowLogEventModal(false);
@@ -302,6 +381,29 @@ export function GmScreenTab({
       setError(err instanceof Error ? err.message : "Erro ao registrar acontecimento.");
     } finally {
       setLoggingEvent(false);
+    }
+  }
+
+  async function handleSubmitInlineQuickNote(event: React.FormEvent) {
+    event.preventDefault();
+    const cleanNote = inlineQuickNoteDraft.trim();
+    if (!cleanNote || savingInlineQuickNote) return;
+    const title = cleanNote.length > 72 ? `${cleanNote.slice(0, 69)}...` : cleanNote;
+    try {
+      setSavingInlineQuickNote(true);
+      await createGmDiaryEvent({
+        title,
+        text: cleanNote,
+        visibility: inlineQuickNoteVisibility,
+      });
+      setInlineQuickNoteDraft("");
+      setShowInlineQuickNote(false);
+      await loadAll(true);
+      flashNotice("Nota rápida salva no Diário e na Linha do tempo.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao salvar nota rápida.");
+    } finally {
+      setSavingInlineQuickNote(false);
     }
   }
 
@@ -370,12 +472,53 @@ export function GmScreenTab({
     }));
   }, [notesDraft, entities]);
 
+  async function recordLocationArrivalIfChanged(
+    prevChain: string[],
+    nextChain: string[],
+    createdOverride?: WorldEntity
+  ) {
+    if (!autoLogLocations || nextChain.length === 0) return;
+    const prevLast = prevChain[prevChain.length - 1] ?? null;
+    const nextLast = nextChain[nextChain.length - 1] ?? null;
+    if (!nextLast || nextLast === prevLast) return;
+
+    const destination =
+      createdOverride && createdOverride.id === nextLast ? createdOverride : entityMap.get(nextLast);
+    if (!destination) return;
+
+    const now = new Date();
+    const timeLabel = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const trailNames = nextChain
+      .map((id) =>
+        createdOverride && createdOverride.id === id ? createdOverride.name : entityMap.get(id)?.name
+      )
+      .filter((name): name is string => Boolean(name))
+      .join(" → ");
+    const title = `O grupo chegou a ${destination.name} (${timeLabel})`;
+    const text =
+      nextChain.length > 1 && trailNames
+        ? `O grupo chegou a [[${destination.name}]] (${trailNames}) às ${timeLabel}.`
+        : `O grupo chegou a [[${destination.name}]] às ${timeLabel}.`;
+
+    try {
+      await createGmDiaryEvent({
+        title,
+        text,
+        extraTargetIds: [destination.id],
+      });
+      await loadAll(true);
+      flashNotice(`Diário: ${title}`);
+    } catch {
+      // Não interrompe a mudança de local nem a narração se o registro automático falhar.
+    }
+  }
+
   // Location handlers (no confirmation!)
   async function handleSelectRootOrJumpLocation(entityId: string) {
     if (!gmState) return;
-    const idx = gmState.locationEntityIds.indexOf(entityId);
-    const nextChain =
-      idx >= 0 ? gmState.locationEntityIds.slice(0, idx + 1) : [entityId];
+    const prevChain = gmState.locationEntityIds;
+    const idx = prevChain.indexOf(entityId);
+    const nextChain = idx >= 0 ? prevChain.slice(0, idx + 1) : [entityId];
     const nextRecent = [
       entityId,
       ...gmState.recentLocationEntityIds.filter((id) => id !== entityId),
@@ -384,11 +527,13 @@ export function GmScreenTab({
       locationEntityIds: nextChain,
       recentLocationEntityIds: nextRecent,
     });
+    void recordLocationArrivalIfChanged(prevChain, nextChain);
   }
 
-  async function handleAppendLocationLevel(entityId: string) {
+  async function handleAppendLocationLevel(entityId: string, createdOverride?: WorldEntity) {
     if (!gmState || !entityId) return;
-    const filtered = gmState.locationEntityIds.filter((id) => id !== entityId);
+    const prevChain = gmState.locationEntityIds;
+    const filtered = prevChain.filter((id) => id !== entityId);
     const nextChain = [...filtered, entityId];
     const nextRecent = [
       entityId,
@@ -399,6 +544,7 @@ export function GmScreenTab({
       locationEntityIds: nextChain,
       recentLocationEntityIds: nextRecent,
     });
+    void recordLocationArrivalIfChanged(prevChain, nextChain, createdOverride);
   }
 
   async function handleRemoveLocationLevel(index: number) {
@@ -683,7 +829,7 @@ export function GmScreenTab({
       onEntitiesCountChange?.(entities.length + 1);
       setImprovisedLocalName("");
       setAddingLocationLevel(false);
-      await handleAppendLocationLevel(created.id);
+      await handleAppendLocationLevel(created.id, created);
       flashNotice(`Local "${created.name}" criado e selecionado.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao criar local de improviso.");
@@ -1724,12 +1870,30 @@ export function GmScreenTab({
           <div className="gm-where-actions">
             <button
               type="button"
+              className={showInlineQuickNote ? "primary-button gm-mini-btn" : "ghost-button gm-mini-btn"}
+              onClick={() => setShowInlineQuickNote((v) => !v)}
+              title="Salva uma nota rápida direto no Diário sem interromper a narração"
+            >
+              <Zap size={14} /> Nota rápida
+            </button>
+            <button
+              type="button"
               className="ghost-button gm-mini-btn"
               onClick={() => void openLogEventModal()}
-              title="Registrar acontecimento da mesa direto na Linha do tempo e no Diário"
+              title="Registrar acontecimento detalhado na Linha do tempo e no Diário"
             >
               <Clock size={14} /> Registrar evento
             </button>
+            {!isNarrationMode && (
+              <button
+                type="button"
+                className={autoLogLocations ? "gm-tag-pill is-active" : "gm-tag-pill"}
+                onClick={() => setAutoLogLocations((v) => !v)}
+                title="Quando ligado, trocar o local em 'Onde estamos' registra automaticamente a chegada no Diário"
+              >
+                Auto-diário: {autoLogLocations ? "ligado" : "pausado"}
+              </button>
+            )}
             <button
               type="button"
               className="ghost-button gm-mini-btn"
@@ -1845,6 +2009,47 @@ export function GmScreenTab({
             )}
           </div>
         </div>
+
+        {showInlineQuickNote && (
+          <form onSubmit={handleSubmitInlineQuickNote} className="gm-quick-note-bar">
+            <input
+              autoFocus
+              className="text-input"
+              value={inlineQuickNoteDraft}
+              onChange={(e) => setInlineQuickNoteDraft(e.target.value)}
+              placeholder="Nota rápida para o Diário (use [[Nome]] para ligar entidades — Enter salva)..."
+            />
+            <select
+              className="select-input diary-vis-select"
+              value={inlineQuickNoteVisibility}
+              onChange={(e) =>
+                setInlineQuickNoteVisibility(e.target.value as VisibilityLevel)
+              }
+              aria-label="Visibilidade da nota rápida"
+            >
+              {VISIBILITY_OPTIONS.map((vis) => (
+                <option key={vis} value={vis}>
+                  {VISIBILITY_LABELS[vis]}
+                </option>
+              ))}
+            </select>
+            <button
+              type="submit"
+              className="primary-button gm-mini-btn"
+              disabled={!inlineQuickNoteDraft.trim() || savingInlineQuickNote}
+            >
+              {savingInlineQuickNote ? "Salvando..." : "Salvar nota"}
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => setShowInlineQuickNote(false)}
+              aria-label="Fechar nota rápida"
+            >
+              <X size={14} />
+            </button>
+          </form>
+        )}
       </div>
 
       {/* Área modular configurável */}

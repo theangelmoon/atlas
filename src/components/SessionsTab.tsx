@@ -46,7 +46,6 @@ import {
 import {
   ENTITY_TYPE_LABELS,
   EVENT_ORIGIN_LABELS,
-  VISIBILITY_LABELS,
   extractWikiMentions,
   readEventMetadata,
   type DeletedEntitySnapshot,
@@ -62,6 +61,7 @@ interface SessionsTabProps {
   worldKind: WorldKind;
   captureRefreshToken?: number;
   onEntitiesCountChange?: (count: number) => void;
+  onOpenDiaryTab?: () => void;
 }
 
 const CAPTURE_CATEGORIES: QuickCaptureCategory[] = [
@@ -83,6 +83,7 @@ export function SessionsTab({
   worldKind,
   captureRefreshToken = 0,
   onEntitiesCountChange,
+  onOpenDiaryTab,
 }: SessionsTabProps) {
   const isRpg = worldKind === "rpg";
   const singularLabel = isRpg ? "sessão" : "caderno de notas";
@@ -93,7 +94,6 @@ export function SessionsTab({
   const [entities, setEntities] = useState<WorldEntity[]>([]);
   const [relations, setRelations] = useState<EntityRelation[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"sessions" | "diary">("sessions");
   const [newEventTitle, setNewEventTitle] = useState("");
   const [newEventWorldDate, setNewEventWorldDate] = useState("");
   const [newEventText, setNewEventText] = useState("");
@@ -213,12 +213,6 @@ export function SessionsTab({
     for (const e of entities) map.set(e.id, e);
     return map;
   }, [entities]);
-
-  const sessionMap = useMemo(() => {
-    const map = new Map<string, SessionLog>();
-    for (const s of sessions) map.set(s.id, s);
-    return map;
-  }, [sessions]);
 
   const allCampaignEvents = useMemo(() => {
     return entities
@@ -554,111 +548,32 @@ export function SessionsTab({
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
-        <button
-          type="button"
-          className={`gm-tag-pill ${viewMode === "sessions" ? "is-active" : ""}`}
-          onClick={() => setViewMode("sessions")}
+      {onOpenDiaryTab && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+            marginBottom: 12,
+            flexWrap: "wrap",
+          }}
         >
-          <BookOpen size={13} /> {pluralLabel} e Capturas
-        </button>
-        <button
-          type="button"
-          className={`gm-tag-pill ${viewMode === "diary" ? "is-active" : ""}`}
-          onClick={() => setViewMode("diary")}
-        >
-          <Clock size={13} /> Diário de campanha ({allCampaignEvents.length})
-        </button>
-      </div>
-
-      {viewMode === "diary" ? (
-        <div className="panel-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div>
-            <h3 style={{ margin: "0 0 4px" }}>Diário de campanha (mesmos eventos da Linha do tempo)</h3>
-            <p className="field-help" style={{ margin: 0 }}>
-              Todos os acontecimentos registrados à mão, pelo Escudo do Mestre ou extraídos de notas
-              aparecem aqui e na Linha do tempo sem duplicar dados.
-            </p>
-          </div>
-
-          {allCampaignEvents.length === 0 ? (
-            <p className="field-help">
-              Nenhum acontecimento registrado ainda. Crie um evento na aba Linha do tempo, dentro de
-              uma sessão ou direto no Escudo do Mestre.
-            </p>
-          ) : (
-            <div className="timeline-track">
-              {allCampaignEvents.map((ev) => {
-                const meta = readEventMetadata(ev);
-                const sess = meta.sessionId ? sessionMap.get(meta.sessionId) : undefined;
-                const rels = relations.filter(
-                  (r) => r.fromEntityId === ev.id || r.toEntityId === ev.id
-                );
-                return (
-                  <article
-                    key={ev.id}
-                    className="panel-card timeline-event-card"
-                    style={{ marginBottom: 10 }}
-                  >
-                    <div className="timeline-card-head">
-                      <div className="timeline-when-wrap">
-                        {meta.worldDate && (
-                          <span className="entity-type-badge">{meta.worldDate}</span>
-                        )}
-                        <span className="entity-type-badge">
-                          {EVENT_ORIGIN_LABELS[meta.origin]}
-                        </span>
-                        {sess && <span className="entity-type-badge">{sess.title}</span>}
-                        {ev.visibility !== "privado" && (
-                          <span className="entity-type-badge">
-                            {VISIBILITY_LABELS[ev.visibility]}
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        className="ghost-button gm-mini-btn"
-                        onClick={() => setOpenEntityId(ev.id)}
-                      >
-                        Editar evento
-                      </button>
-                    </div>
-                    <h3
-                      className="timeline-event-title"
-                      onClick={() => setOpenEntityId(ev.id)}
-                    >
-                      {ev.name}
-                    </h3>
-                    {(meta.text || ev.summary) && (
-                      <p className="timeline-event-summary">{meta.text || ev.summary}</p>
-                    )}
-                    {rels.length > 0 && (
-                      <div className="item-relations-row">
-                        {rels.map((rel) => {
-                          const otherId =
-                            rel.fromEntityId === ev.id ? rel.toEntityId : rel.fromEntityId;
-                          const other = entityMap.get(otherId);
-                          if (!other) return null;
-                          return (
-                            <button
-                              key={rel.id}
-                              type="button"
-                              className="gm-mention-chip"
-                              onClick={() => setOpenEntityId(other.id)}
-                            >
-                              {other.name}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
+          <span className="field-help" style={{ margin: 0 }}>
+            Os acontecimentos de {pluralLabel.toLowerCase()} também alimentam o Diário e a Linha do
+            tempo sem duplicar dados.
+          </span>
+          <button
+            type="button"
+            className="ghost-button gm-mini-btn"
+            onClick={onOpenDiaryTab}
+          >
+            <Clock size={13} /> Abrir aba Diário ({allCampaignEvents.length})
+            <ArrowRight size={13} />
+          </button>
         </div>
-      ) : (
+      )}
+
       <div className="sessions-layout">
         {/* Coluna esquerda: Captura rápida + Lista de sessões */}
         <aside className="sessions-sidebar">
@@ -1122,7 +1037,6 @@ export function SessionsTab({
           )}
         </main>
       </div>
-      )}
 
       {/* Modal Criar Sessão */}
       {showCreateModal && (

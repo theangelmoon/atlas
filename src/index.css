@@ -6251,6 +6251,148 @@ code {
   min-height: 70px;
 }
 
+/* Diário de campanha e registro rápido no Escudo */
+.diary-filters-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.diary-filter-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.diary-filter-item span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.diary-composer-box {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.diary-composer-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.6fr) minmax(180px, 1fr) minmax(150px, 1fr) 120px;
+  gap: 8px;
+}
+
+@media (max-width: 860px) {
+  .diary-composer-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.diary-composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.diary-visibility-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.diary-groups-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.diary-session-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.diary-session-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.diary-events-track {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 0;
+}
+
+.diary-event-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.diary-vis-select {
+  font-size: 0.78rem;
+  padding: 4px 8px;
+  min-height: 28px;
+}
+
+.diary-event-body {
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+
+.gm-mention-chip.is-inline {
+  display: inline-flex;
+  vertical-align: baseline;
+  margin: 0 2px;
+  padding: 1px 7px;
+  font-size: 0.86em;
+}
+
+.diary-missing-mention {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 6px;
+  border: 1px dashed var(--border);
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.gm-quick-note-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.gm-quick-note-bar .text-input {
+  flex: 1;
+  min-width: 240px;
+}
+
+
 
 
 
