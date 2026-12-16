@@ -14,15 +14,20 @@ import {
   deleteEntity,
   listEntities,
   listRelations,
+  listSessions,
   restoreEntity,
   updateEntity,
 } from "../api/worlds";
-import type {
-  CreateEntityInput,
-  DeletedEntitySnapshot,
-  EntityRelation,
-  WorldEntity,
-  WorldKind,
+import type { SessionLog } from "../../shared/sessions";
+import {
+  EVENT_ORIGIN_LABELS,
+  VISIBILITY_LABELS,
+  readEventMetadata,
+  type CreateEntityInput,
+  type DeletedEntitySnapshot,
+  type EntityRelation,
+  type WorldEntity,
+  type WorldKind,
 } from "../types";
 import { CreateEntityModal } from "./CreateEntityModal";
 import { EntityDetailDrawer } from "./EntityDetailDrawer";
@@ -42,6 +47,7 @@ export function TimelineTab({
 }: TimelineTabProps) {
   const [entities, setEntities] = useState<WorldEntity[]>([]);
   const [relations, setRelations] = useState<EntityRelation[]>([]);
+  const [sessions, setSessions] = useState<SessionLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -67,12 +73,14 @@ export function TimelineTab({
     try {
       setLoading(true);
       setError(null);
-      const [entsRes, relsRes] = await Promise.all([
+      const [entsRes, relsRes, sessRes] = await Promise.all([
         listEntities(worldId),
         listRelations(worldId),
+        listSessions(worldId),
       ]);
       setEntities(entsRes.entities);
       setRelations(relsRes.relations);
+      setSessions(sessRes.sessions);
       onEntitiesCountChange?.(entsRes.entities.length);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao carregar linha do tempo.");
@@ -91,6 +99,12 @@ export function TimelineTab({
     return map;
   }, [entities]);
 
+  const sessionMap = useMemo(() => {
+    const map = new Map<string, SessionLog>();
+    for (const s of sessions) map.set(s.id, s);
+    return map;
+  }, [sessions]);
+
   const allEventsSorted = useMemo(() => {
     const evs = entities.filter((e) => e.type === "evento");
     return [...evs].sort((a, b) => {
@@ -108,19 +122,22 @@ export function TimelineTab({
   const visibleEvents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allEventsSorted.filter((ev) => {
+      const meta = readEventMetadata(ev);
       if (eraFilter !== "Todas as eras") {
-        const era = (ev.data.era ?? "Presente").trim();
-        if (era.toLowerCase() !== eraFilter.toLowerCase()) return false;
+        if (meta.era.toLowerCase() !== eraFilter.toLowerCase()) return false;
       }
       if (!q) return true;
+      const sessTitle = meta.sessionId ? sessionMap.get(meta.sessionId)?.title ?? "" : "";
       return (
         ev.name.toLowerCase().includes(q) ||
         ev.summary.toLowerCase().includes(q) ||
-        (ev.data.quando ?? "").toLowerCase().includes(q) ||
-        (ev.data.consequencia ?? "").toLowerCase().includes(q)
+        meta.text.toLowerCase().includes(q) ||
+        meta.worldDate.toLowerCase().includes(q) ||
+        meta.consequence.toLowerCase().includes(q) ||
+        sessTitle.toLowerCase().includes(q)
       );
     });
-  }, [allEventsSorted, eraFilter, searchQuery]);
+  }, [allEventsSorted, eraFilter, searchQuery, sessionMap]);
 
   const selectedEntity = selectedEventId ? entityMap.get(selectedEventId) ?? null : null;
 
@@ -252,7 +269,9 @@ export function TimelineTab({
             const rels = relations.filter(
               (r) => r.fromEntityId === ev.id || r.toEntityId === ev.id
             );
-            const currentEra = ev.data.era || "Presente";
+            const meta = readEventMetadata(ev);
+            const currentEra = meta.era;
+            const linkedSession = meta.sessionId ? sessionMap.get(meta.sessionId) : undefined;
 
             return (
               <div key={ev.id} className="timeline-node-row">
@@ -268,7 +287,7 @@ export function TimelineTab({
                   <div className="timeline-card-head">
                     <div className="timeline-when-wrap">
                       <span className="entity-type-badge">
-                        {ev.data.quando?.trim() || `Marco #${fullIdx + 1}`}
+                        {meta.worldDate || `Marco #${fullIdx + 1}`}
                       </span>
                       <select
                         className="select-input timeline-era-select"
@@ -283,6 +302,19 @@ export function TimelineTab({
                           </option>
                         ))}
                       </select>
+                      <span className="entity-type-badge" title="Origem do registro">
+                        {EVENT_ORIGIN_LABELS[meta.origin]}
+                      </span>
+                      {linkedSession && (
+                        <span className="entity-type-badge" title="Sessão vinculada">
+                          {linkedSession.title}
+                        </span>
+                      )}
+                      {ev.visibility !== "privado" && (
+                        <span className="entity-type-badge">
+                          {VISIBILITY_LABELS[ev.visibility]}
+                        </span>
+                      )}
                     </div>
 
                     <div className="timeline-order-btns">
@@ -322,10 +354,13 @@ export function TimelineTab({
                   </h3>
 
                   {ev.summary && <p className="timeline-event-summary">{ev.summary}</p>}
+                  {meta.text && meta.text !== ev.summary && (
+                    <p className="timeline-event-summary">{meta.text}</p>
+                  )}
 
-                  {ev.data.consequencia && (
+                  {meta.consequence && (
                     <div className="item-meta-line">
-                      <span>Consequência:</span> {ev.data.consequencia}
+                      <span>Consequência:</span> {meta.consequence}
                     </div>
                   )}
 

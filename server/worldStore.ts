@@ -133,6 +133,7 @@ import {
   DEFAULT_TABS_BY_KIND,
   extractWikiMentions,
   normalizeEnabledTabs,
+  normalizeEventOrigin,
   normalizeVisibility,
   type CoverPreset,
   type CreateEntityInput,
@@ -1356,8 +1357,11 @@ function insertEntityInDb(db: DatabaseSync, worldId: string, input: CreateEntity
   const id = crypto.randomUUID();
   const type = normalizeEntityType(input.type);
   const summary = (input.summary ?? "").trim();
-  const data = input.data ?? {};
-  const dataJson = JSON.stringify(data);
+  const rawData = { ...(input.data ?? {}) };
+  if (type === "evento") {
+    rawData.origem = normalizeEventOrigin(rawData.origem);
+  }
+  const dataJson = JSON.stringify(rawData);
   const imageAssetId = saveImageAsset(db, input.imageDataUrl, null);
   const visibility = normalizeVisibility(input.visibility);
   const now = new Date().toISOString();
@@ -1367,7 +1371,7 @@ function insertEntityInDb(db: DatabaseSync, worldId: string, input: CreateEntity
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(id, type, trimmedName, summary, imageAssetId, dataJson, visibility, now, now);
 
-  syncMentionRelations(db, id, summary, data);
+  syncMentionRelations(db, id, summary, rawData);
   db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
   return readEntityById(db, worldId, id)!;
 }
@@ -1859,7 +1863,10 @@ export class SqliteWorldRepository implements WorldRepository {
 
       const nextType = input.type !== undefined ? normalizeEntityType(input.type) : current.type;
       const nextSummary = input.summary !== undefined ? input.summary : current.summary;
-      const nextData = input.data !== undefined ? { ...current.data, ...input.data } : current.data;
+      const nextData = input.data !== undefined ? { ...current.data, ...input.data } : { ...current.data };
+      if (nextType === "evento") {
+        nextData.origem = normalizeEventOrigin(nextData.origem);
+      }
       const nextVisibility =
         input.visibility !== undefined ? normalizeVisibility(input.visibility) : current.visibility;
       const nextImageAssetId = saveImageAsset(db, input.imageDataUrl, current.imageAssetId);
@@ -3262,7 +3269,25 @@ export class SqliteWorldRepository implements WorldRepository {
 
       const snapshot = mapSessionRow(current);
       db.prepare(`DELETE FROM sessions WHERE id = ?`).run(safeId);
-      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(new Date().toISOString());
+
+      // Clear orphan sessao_id on evento entities referencing the deleted session
+      const eventRows = db
+        .prepare(`SELECT id, data_json FROM entities WHERE type = 'evento'`)
+        .all() as Array<{ id: string; data_json: string }>;
+      const now = new Date().toISOString();
+      for (const evRow of eventRows) {
+        const parsed = parseJsonSafe<Record<string, string>>(evRow.data_json, {});
+        if (parsed.sessao_id === safeId) {
+          delete parsed.sessao_id;
+          db.prepare(`UPDATE entities SET data_json = ?, updated_at = ? WHERE id = ?`).run(
+            JSON.stringify(parsed),
+            now,
+            evRow.id
+          );
+        }
+      }
+
+      db.prepare(`UPDATE world_meta SET updated_at = ? WHERE id = 1`).run(now);
       return snapshot;
     });
   }
@@ -3484,6 +3509,20 @@ export class SqliteWorldRepository implements WorldRepository {
         const dataObj: Record<string, string> = {
           notes: prop.excerpt.trim(),
         };
+        if (type === "evento") {
+          dataObj.origem = "session_extract";
+          dataObj.texto = prop.excerpt.trim();
+          dataObj.era = "Presente";
+          if (sessionId && UUID_RE.test(sessionId)) {
+            dataObj.sessao_id = sessionId;
+            const sessInfo = db
+              .prepare(`SELECT title, played_date FROM sessions WHERE id = ?`)
+              .get(sessionId) as { title: string; played_date: string } | undefined;
+            if (sessInfo) {
+              dataObj.quando = sessInfo.played_date || sessInfo.title;
+            }
+          }
+        }
         db.prepare(
           `INSERT INTO entities (id, type, name, summary, image_asset_id, data_json, created_at, updated_at)
            VALUES (?, ?, ?, ?, NULL, ?, ?, ?)`

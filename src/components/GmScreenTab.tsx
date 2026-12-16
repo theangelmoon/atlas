@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronRight,
+  Clock,
   Columns2,
   CopyPlus,
   Dices,
@@ -35,6 +36,7 @@ import {
   listMaps,
   listQuickCreatureTemplates,
   listRelations,
+  listSessions,
   listSheets,
   promoteQuickCreatureToEntity,
   restoreEntity,
@@ -63,12 +65,16 @@ import {
   type UpdateGmScreenInput,
 } from "../../shared/gmScreen";
 import type { CharacterSheet } from "../../shared/sheets";
+import type { SessionLog } from "../../shared/sessions";
 import { useDice } from "../context/DiceContext";
 import {
   ENTITY_TYPE_LABELS,
+  VISIBILITY_LABELS,
+  VISIBILITY_OPTIONS,
   extractWikiMentions,
   type DeletedEntitySnapshot,
   type EntityRelation,
+  type VisibilityLevel,
   type WorldEntity,
   type WorldMap,
 } from "../types";
@@ -136,6 +142,14 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
   const [showQuickSearch, setShowQuickSearch] = useState(false);
   const [showQuickCreatureModal, setShowQuickCreatureModal] = useState(false);
   const [editingCreature, setEditingCreature] = useState<QuickCreature | null>(null);
+  const [showLogEventModal, setShowLogEventModal] = useState(false);
+  const [sessionsList, setSessionsList] = useState<SessionLog[]>([]);
+  const [logEventTitle, setLogEventTitle] = useState("");
+  const [logEventWorldDate, setLogEventWorldDate] = useState("");
+  const [logEventText, setLogEventText] = useState("");
+  const [logEventSessionId, setLogEventSessionId] = useState("");
+  const [logEventVisibility, setLogEventVisibility] = useState<VisibilityLevel>("privado");
+  const [loggingEvent, setLoggingEvent] = useState(false);
 
   // Popovers for conditions / sheet picker / initiative quick add
   const [openConditionMenuFor, setOpenConditionMenuFor] = useState<string | null>(null);
@@ -256,6 +270,58 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
     },
     [worldId]
   );
+
+  async function openLogEventModal() {
+    setLogEventTitle("");
+    setLogEventWorldDate("");
+    setLogEventVisibility("privado");
+    const placeMentions = locationChain.map((loc) => `[[${loc.name}]]`).join(", ");
+    const baseText = [
+      situationDraft.trim(),
+      placeMentions ? `Local: ${placeMentions}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    setLogEventText(baseText);
+    setShowLogEventModal(true);
+    try {
+      const res = await listSessions(worldId);
+      setSessionsList(res.sessions);
+      setLogEventSessionId(res.sessions[0]?.id ?? "");
+    } catch {
+      setSessionsList([]);
+      setLogEventSessionId("");
+    }
+  }
+
+  async function handleSubmitLogEvent(event: React.FormEvent) {
+    event.preventDefault();
+    const cleanTitle = logEventTitle.trim();
+    if (!cleanTitle) return;
+    try {
+      setLoggingEvent(true);
+      await createEntity(worldId, {
+        type: "evento",
+        name: cleanTitle,
+        summary: logEventText.trim().slice(0, 180),
+        visibility: logEventVisibility,
+        data: {
+          origem: "gm_screen",
+          sessao_id: logEventSessionId,
+          quando: logEventWorldDate.trim(),
+          texto: logEventText.trim(),
+          era: "Presente",
+        },
+      });
+      await loadAll();
+      setShowLogEventModal(false);
+      flashNotice(`Evento "${cleanTitle}" salvo na Linha do tempo e no Diário.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao registrar acontecimento.");
+    } finally {
+      setLoggingEvent(false);
+    }
+  }
 
   // Maps & lookups
   const entityMap = useMemo(() => {
@@ -1697,6 +1763,14 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
             <button
               type="button"
               className="ghost-button gm-mini-btn"
+              onClick={() => void openLogEventModal()}
+              title="Registrar acontecimento da mesa direto na Linha do tempo e no Diário"
+            >
+              <Clock size={14} /> Registrar evento
+            </button>
+            <button
+              type="button"
+              className="ghost-button gm-mini-btn"
               onClick={() => setShowAiImprovModal(true)}
               title="Gerar lugar, clima, segredo e NPC coerentes com o mundo"
             >
@@ -1979,6 +2053,115 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
           onPinSheet={handlePinSheet}
           onClose={() => setShowQuickSearch(false)}
         />
+      )}
+
+      {showLogEventModal && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowLogEventModal(false)}
+        >
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 style={{ margin: 0, fontSize: "1.15rem" }}>Registrar acontecimento</h2>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setShowLogEventModal(false)}
+                aria-label="Fechar"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitLogEvent} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <label className="field-group" style={{ marginBottom: 0 }}>
+                <span className="field-label">Título do acontecimento</span>
+                <input
+                  type="text"
+                  className="field-input"
+                  value={logEventTitle}
+                  onChange={(e) => setLogEventTitle(e.target.value)}
+                  placeholder="Ex.: O incêndio no armazém do cais"
+                  autoFocus
+                />
+              </label>
+
+              <div className="modal-two-col">
+                <label className="field-group" style={{ marginBottom: 0 }}>
+                  <span className="field-label">Data no mundo (in-universe)</span>
+                  <input
+                    type="text"
+                    className="field-input"
+                    value={logEventWorldDate}
+                    onChange={(e) => setLogEventWorldDate(e.target.value)}
+                    placeholder="Ex.: Noite da lua vermelha"
+                  />
+                </label>
+
+                <label className="field-group" style={{ marginBottom: 0 }}>
+                  <span className="field-label">Visibilidade</span>
+                  <select
+                    className="field-input"
+                    value={logEventVisibility}
+                    onChange={(e) => setLogEventVisibility(e.target.value as VisibilityLevel)}
+                  >
+                    {VISIBILITY_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {VISIBILITY_LABELS[opt]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <label className="field-group" style={{ marginBottom: 0 }}>
+                <span className="field-label">Sessão vinculada</span>
+                <select
+                  className="field-input"
+                  value={logEventSessionId}
+                  onChange={(e) => setLogEventSessionId(e.target.value)}
+                >
+                  <option value="">Nenhuma (evento avulso)</option>
+                  {sessionsList.map((sess) => (
+                    <option key={sess.id} value={sess.id}>
+                      {sess.sessionNumber !== null ? `#${sess.sessionNumber} — ` : ""}
+                      {sess.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="field-group" style={{ marginBottom: 0 }}>
+                <span className="field-label">Texto e entidades envolvidas (aceita [[Nome]])</span>
+                <textarea
+                  className="field-textarea"
+                  rows={4}
+                  value={logEventText}
+                  onChange={(e) => setLogEventText(e.target.value)}
+                />
+              </label>
+
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="ghost-button"
+                  onClick={() => setShowLogEventModal(false)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="primary-button"
+                  disabled={loggingEvent || !logEventTitle.trim()}
+                >
+                  {loggingEvent ? "Registrando..." : "Salvar acontecimento"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {showQuickCreatureModal && (

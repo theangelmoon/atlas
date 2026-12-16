@@ -4,6 +4,7 @@ import {
   BookOpen,
   Calendar,
   Check,
+  Clock,
   FilePlus2,
   Pin,
   Plus,
@@ -44,7 +45,10 @@ import {
 } from "../../shared/sessions";
 import {
   ENTITY_TYPE_LABELS,
+  EVENT_ORIGIN_LABELS,
+  VISIBILITY_LABELS,
   extractWikiMentions,
+  readEventMetadata,
   type DeletedEntitySnapshot,
   type EntityRelation,
   type EntityType,
@@ -89,6 +93,11 @@ export function SessionsTab({
   const [entities, setEntities] = useState<WorldEntity[]>([]);
   const [relations, setRelations] = useState<EntityRelation[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"sessions" | "diary">("sessions");
+  const [newEventTitle, setNewEventTitle] = useState("");
+  const [newEventWorldDate, setNewEventWorldDate] = useState("");
+  const [newEventText, setNewEventText] = useState("");
+  const [creatingEvent, setCreatingEvent] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -204,6 +213,30 @@ export function SessionsTab({
     for (const e of entities) map.set(e.id, e);
     return map;
   }, [entities]);
+
+  const sessionMap = useMemo(() => {
+    const map = new Map<string, SessionLog>();
+    for (const s of sessions) map.set(s.id, s);
+    return map;
+  }, [sessions]);
+
+  const allCampaignEvents = useMemo(() => {
+    return entities
+      .filter((e) => e.type === "evento")
+      .sort((a, b) => {
+        const metaA = readEventMetadata(a);
+        const metaB = readEventMetadata(b);
+        if (metaA.sortOrder !== null && metaB.sortOrder !== null && metaA.sortOrder !== metaB.sortOrder) {
+          return metaA.sortOrder - metaB.sortOrder;
+        }
+        return a.createdAt.localeCompare(b.createdAt);
+      });
+  }, [entities]);
+
+  const activeSessionEvents = useMemo(() => {
+    if (!activeSession) return [];
+    return allCampaignEvents.filter((ev) => readEventMetadata(ev).sessionId === activeSession.id);
+  }, [allCampaignEvents, activeSession]);
 
   const openEntity = openEntityId ? entityMap.get(openEntityId) ?? null : null;
 
@@ -363,6 +396,39 @@ export function SessionsTab({
     }
   }
 
+  async function handleQuickCreateSessionEvent(event: FormEvent) {
+    event.preventDefault();
+    const title = newEventTitle.trim();
+    if (!title) return;
+    try {
+      setCreatingEvent(true);
+      const created = await createEntity(worldId, {
+        type: "evento",
+        name: title,
+        summary: newEventText.trim().slice(0, 180),
+        visibility: "privado",
+        data: {
+          origem: "manual",
+          sessao_id: activeSession?.id ?? "",
+          quando: newEventWorldDate.trim(),
+          texto: newEventText.trim(),
+          era: "Presente",
+          ordem: String(allCampaignEvents.length + 1),
+        },
+      });
+      setNewEventTitle("");
+      setNewEventWorldDate("");
+      setNewEventText("");
+      await loadAll();
+      setOpenEntityId(created.id);
+      flashNotice(`Evento "${created.name}" registrado no Diário e na Linha do tempo.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao registrar acontecimento.");
+    } finally {
+      setCreatingEvent(false);
+    }
+  }
+
   function openExtractorModal(initialText: string) {
     setExtractSourceText(initialText);
     const extracted = extractSessionProposals(initialText, entities);
@@ -488,6 +554,111 @@ export function SessionsTab({
         </div>
       )}
 
+      <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+        <button
+          type="button"
+          className={`gm-tag-pill ${viewMode === "sessions" ? "is-active" : ""}`}
+          onClick={() => setViewMode("sessions")}
+        >
+          <BookOpen size={13} /> {pluralLabel} e Capturas
+        </button>
+        <button
+          type="button"
+          className={`gm-tag-pill ${viewMode === "diary" ? "is-active" : ""}`}
+          onClick={() => setViewMode("diary")}
+        >
+          <Clock size={13} /> Diário de campanha ({allCampaignEvents.length})
+        </button>
+      </div>
+
+      {viewMode === "diary" ? (
+        <div className="panel-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div>
+            <h3 style={{ margin: "0 0 4px" }}>Diário de campanha (mesmos eventos da Linha do tempo)</h3>
+            <p className="field-help" style={{ margin: 0 }}>
+              Todos os acontecimentos registrados à mão, pelo Escudo do Mestre ou extraídos de notas
+              aparecem aqui e na Linha do tempo sem duplicar dados.
+            </p>
+          </div>
+
+          {allCampaignEvents.length === 0 ? (
+            <p className="field-help">
+              Nenhum acontecimento registrado ainda. Crie um evento na aba Linha do tempo, dentro de
+              uma sessão ou direto no Escudo do Mestre.
+            </p>
+          ) : (
+            <div className="timeline-track">
+              {allCampaignEvents.map((ev) => {
+                const meta = readEventMetadata(ev);
+                const sess = meta.sessionId ? sessionMap.get(meta.sessionId) : undefined;
+                const rels = relations.filter(
+                  (r) => r.fromEntityId === ev.id || r.toEntityId === ev.id
+                );
+                return (
+                  <article
+                    key={ev.id}
+                    className="panel-card timeline-event-card"
+                    style={{ marginBottom: 10 }}
+                  >
+                    <div className="timeline-card-head">
+                      <div className="timeline-when-wrap">
+                        {meta.worldDate && (
+                          <span className="entity-type-badge">{meta.worldDate}</span>
+                        )}
+                        <span className="entity-type-badge">
+                          {EVENT_ORIGIN_LABELS[meta.origin]}
+                        </span>
+                        {sess && <span className="entity-type-badge">{sess.title}</span>}
+                        {ev.visibility !== "privado" && (
+                          <span className="entity-type-badge">
+                            {VISIBILITY_LABELS[ev.visibility]}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="ghost-button gm-mini-btn"
+                        onClick={() => setOpenEntityId(ev.id)}
+                      >
+                        Editar evento
+                      </button>
+                    </div>
+                    <h3
+                      className="timeline-event-title"
+                      onClick={() => setOpenEntityId(ev.id)}
+                    >
+                      {ev.name}
+                    </h3>
+                    {(meta.text || ev.summary) && (
+                      <p className="timeline-event-summary">{meta.text || ev.summary}</p>
+                    )}
+                    {rels.length > 0 && (
+                      <div className="item-relations-row">
+                        {rels.map((rel) => {
+                          const otherId =
+                            rel.fromEntityId === ev.id ? rel.toEntityId : rel.fromEntityId;
+                          const other = entityMap.get(otherId);
+                          if (!other) return null;
+                          return (
+                            <button
+                              key={rel.id}
+                              type="button"
+                              className="gm-mention-chip"
+                              onClick={() => setOpenEntityId(other.id)}
+                            >
+                              {other.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="sessions-layout">
         {/* Coluna esquerda: Captura rápida + Lista de sessões */}
         <aside className="sessions-sidebar">
@@ -866,10 +1037,92 @@ export function SessionsTab({
                   )}
                 </div>
               )}
+
+              {/* Acontecimentos vinculados a esta sessão (mesmos eventos da Linha do tempo) */}
+              <div
+                style={{
+                  marginTop: 14,
+                  paddingTop: 14,
+                  borderTop: "1px solid var(--border-subtle)",
+                }}
+              >
+                <div className="gm-section-inline-head" style={{ marginBottom: 8 }}>
+                  <span className="field-label" style={{ marginBottom: 0 }}>
+                    <Clock size={13} style={{ verticalAlign: "-2px", marginRight: 5 }} />
+                    Acontecimentos desta sessão ({activeSessionEvents.length})
+                  </span>
+                  <small className="field-help">Compartilhados com o Diário e a Linha do tempo</small>
+                </div>
+
+                {activeSessionEvents.length > 0 && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 10 }}>
+                    {activeSessionEvents.map((ev) => {
+                      const meta = readEventMetadata(ev);
+                      return (
+                        <button
+                          key={ev.id}
+                          type="button"
+                          className="sessions-capture-item"
+                          style={{ textAlign: "left", cursor: "pointer" }}
+                          onClick={() => setOpenEntityId(ev.id)}
+                        >
+                          <div className="sessions-capture-top">
+                            <strong>{ev.name}</strong>
+                            <span className="entity-type-badge">
+                              {EVENT_ORIGIN_LABELS[meta.origin]}
+                            </span>
+                          </div>
+                          {(meta.worldDate || meta.text || ev.summary) && (
+                            <p className="field-help" style={{ margin: "4px 0 0" }}>
+                              {meta.worldDate ? `${meta.worldDate} · ` : ""}
+                              {meta.text || ev.summary}
+                            </p>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <form
+                  onSubmit={handleQuickCreateSessionEvent}
+                  style={{ display: "flex", gap: 6, flexWrap: "wrap" }}
+                >
+                  <input
+                    className="text-input"
+                    style={{ flex: "1.4 1 180px" }}
+                    value={newEventTitle}
+                    onChange={(e) => setNewEventTitle(e.target.value)}
+                    placeholder="Registrar acontecimento desta sessão..."
+                  />
+                  <input
+                    className="text-input"
+                    style={{ flex: "0.9 1 130px" }}
+                    value={newEventWorldDate}
+                    onChange={(e) => setNewEventWorldDate(e.target.value)}
+                    placeholder="Data no mundo (opcional)"
+                  />
+                  <input
+                    className="text-input"
+                    style={{ flex: "1.4 1 180px" }}
+                    value={newEventText}
+                    onChange={(e) => setNewEventText(e.target.value)}
+                    placeholder="Texto curto ou [[Nome]]..."
+                  />
+                  <button
+                    type="submit"
+                    className="primary-button gm-mini-btn"
+                    disabled={creatingEvent || !newEventTitle.trim()}
+                  >
+                    <Plus size={14} /> {creatingEvent ? "Salvando..." : "Registrar evento"}
+                  </button>
+                </form>
+              </div>
             </div>
           )}
         </main>
       </div>
+      )}
 
       {/* Modal Criar Sessão */}
       {showCreateModal && (

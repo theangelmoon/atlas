@@ -4,15 +4,20 @@ import {
   createEntity,
   createRelation,
   deleteRelation,
+  listSessions,
   updateEntity,
 } from "../api/worlds";
+import type { SessionLog } from "../../shared/sessions";
 import {
   ENTITY_PROMPTS_BY_TYPE,
   ENTITY_TYPE_LABELS,
+  EVENT_ORIGIN_LABELS,
+  EVENT_ORIGIN_OPTIONS,
   RELATION_KIND_INFO,
   VISIBILITY_LABELS,
   VISIBILITY_OPTIONS,
   extractWikiMentions,
+  normalizeEventOrigin,
   type DeletedEntitySnapshot,
   type EntityRelation,
   type EntityType,
@@ -76,6 +81,7 @@ export function EntityDetailDrawer({
   const [visibility, setVisibility] = useState<VisibilityLevel>(entity.visibility);
   const [showCropper, setShowCropper] = useState(false);
   const [showAiImageModal, setShowAiImageModal] = useState(false);
+  const [sessionsList, setSessionsList] = useState<SessionLog[]>([]);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [error, setError] = useState<string | null>(null);
 
@@ -111,6 +117,21 @@ export function EntityDetailDrawer({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (type !== "evento") return;
+    let cancelled = false;
+    void listSessions(worldId)
+      .then((res) => {
+        if (!cancelled) setSessionsList(res.sessions);
+      })
+      .catch(() => {
+        // Ignore session list failure inside drawer
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [worldId, type]);
 
   function scheduleSave(next: {
     name: string;
@@ -251,7 +272,9 @@ export function EntityDetailDrawer({
     }
   }
 
-  const prompts = ENTITY_PROMPTS_BY_TYPE[type] ?? [];
+  const prompts = (ENTITY_PROMPTS_BY_TYPE[type] ?? []).filter(
+    (p) => !(type === "evento" && p.key === "quando")
+  );
   const entityRelations = relations.filter(
     (rel) => rel.fromEntityId === entity.id || rel.toEntityId === entity.id
   );
@@ -453,6 +476,83 @@ export function EntityDetailDrawer({
             onChange={(hex) => handleDataFieldChange("cor", hex)}
           />
         </div>
+
+        {type === "evento" && (
+          <div className="entity-prompts-section">
+            <span className="field-label" style={{ color: "var(--accent-text)" }}>
+              Dados do acontecimento
+            </span>
+
+            <div className="modal-two-col">
+              <div className="field-group">
+                <label className="field-label" htmlFor="event-drawer-session">
+                  Sessão vinculada
+                </label>
+                <select
+                  id="event-drawer-session"
+                  className="field-input"
+                  value={dataMap.sessao_id ?? ""}
+                  onChange={(event) => handleDataFieldChange("sessao_id", event.target.value)}
+                >
+                  <option value="">Nenhuma (evento avulso)</option>
+                  {sessionsList.map((sess) => (
+                    <option key={sess.id} value={sess.id}>
+                      {sess.sessionNumber !== null ? `#${sess.sessionNumber} — ` : ""}
+                      {sess.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field-group">
+                <label className="field-label" htmlFor="event-drawer-origin">
+                  Origem
+                </label>
+                <select
+                  id="event-drawer-origin"
+                  className="field-input"
+                  value={normalizeEventOrigin(dataMap.origem)}
+                  onChange={(event) => handleDataFieldChange("origem", event.target.value)}
+                >
+                  {EVENT_ORIGIN_OPTIONS.map((orig) => (
+                    <option key={orig} value={orig}>
+                      {EVENT_ORIGIN_LABELS[orig]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="field-group">
+              <label className="field-label" htmlFor="event-drawer-world-date">
+                Data no mundo (in-universe)
+              </label>
+              <input
+                id="event-drawer-world-date"
+                type="text"
+                className="field-input"
+                placeholder="Ex.: Noite da lua vermelha, Ano 412, Dia 3 da Viagem"
+                value={dataMap.quando ?? ""}
+                onChange={(event) => handleDataFieldChange("quando", event.target.value)}
+              />
+            </div>
+
+            <div className="field-group">
+              <label className="field-label" htmlFor="event-drawer-text">
+                Texto do acontecimento
+                <span className="field-hint">(aceita [[Nome]] para ligar entidades)</span>
+              </label>
+              <textarea
+                id="event-drawer-text"
+                className="field-textarea"
+                rows={4}
+                placeholder="Descreva o que aconteceu, quem estava presente e o que mudou..."
+                value={dataMap.texto ?? ""}
+                onChange={(event) => handleDataFieldChange("texto", event.target.value)}
+              />
+            </div>
+          </div>
+        )}
 
         <div className="entity-prompts-section">
           <span className="field-label" style={{ color: "var(--accent-text)" }}>

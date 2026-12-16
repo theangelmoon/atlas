@@ -370,6 +370,51 @@ export function normalizeVisibility(raw: unknown): VisibilityLevel {
   }
 }
 
+export type EventOrigin = "manual" | "gm_screen" | "session_extract";
+
+export const EVENT_ORIGIN_OPTIONS: EventOrigin[] = [
+  "manual",
+  "gm_screen",
+  "session_extract",
+];
+
+export const EVENT_ORIGIN_LABELS: Record<EventOrigin, string> = {
+  manual: "Escrito à mão",
+  gm_screen: "Registrado pelo Escudo",
+  session_extract: "Extraído de notas",
+};
+
+export function normalizeEventOrigin(raw: unknown): EventOrigin {
+  if (raw === "gm_screen" || raw === "session_extract") {
+    return raw;
+  }
+  return "manual";
+}
+
+export interface EventMetadata {
+  sessionId: string;
+  worldDate: string;
+  text: string;
+  consequence: string;
+  era: string;
+  sortOrder: number | null;
+  origin: EventOrigin;
+}
+
+export function readEventMetadata(entity: WorldEntity): EventMetadata {
+  const data = entity.data ?? {};
+  const ordRaw = Number.parseFloat(data.ordem ?? "");
+  return {
+    sessionId: (data.sessao_id ?? "").trim(),
+    worldDate: (data.quando ?? "").trim(),
+    text: (data.texto ?? data.notas ?? "").trim(),
+    consequence: (data.consequencia ?? "").trim(),
+    era: (data.era ?? "Presente").trim() || "Presente",
+    sortOrder: Number.isFinite(ordRaw) ? ordRaw : null,
+    origin: normalizeEventOrigin(data.origem),
+  };
+}
+
 export interface WorldEntity {
   id: string;
   type: EntityType;
