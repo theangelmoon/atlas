@@ -14,6 +14,7 @@ import { BackupAndExportModal } from "./components/BackupAndExportModal";
 import { CreateWorldModal } from "./components/CreateWorldModal";
 import { DeleteWorldModal } from "./components/DeleteWorldModal";
 import { FloatingDiceRoller } from "./components/FloatingDiceRoller";
+import { GmScreenTab } from "./components/GmScreenTab";
 import { ThemeSlider } from "./components/ThemeSlider";
 import { WorldCard } from "./components/WorldCard";
 import { WorldWorkspace } from "./components/WorldWorkspace";
@@ -21,15 +22,27 @@ import { DiceProvider } from "./context/DiceContext";
 import { applyThemeLevel, loadSavedThemeLevel, saveThemeLevel, type ThemeStep } from "./theme";
 import type { CreateWorldInput, UpdateWorldInput, WorldSummary } from "./types";
 
-function readWorldIdFromHash(): string | null {
-  const match = window.location.hash.match(/^#\/mundo\/([^/]+)$/);
-  return match ? decodeURIComponent(match[1]) : null;
+function readRouteFromHash(): { worldId: string | null; detachedGmScreen: boolean } {
+  const gmMatch = window.location.hash.match(/^#\/mundo\/([^/]+)\/escudo$/);
+  if (gmMatch) {
+    return { worldId: decodeURIComponent(gmMatch[1]), detachedGmScreen: true };
+  }
+  const worldMatch = window.location.hash.match(/^#\/mundo\/([^/]+)$/);
+  if (worldMatch) {
+    return { worldId: decodeURIComponent(worldMatch[1]), detachedGmScreen: false };
+  }
+  return { worldId: null, detachedGmScreen: false };
 }
 
 export function App() {
   const [worlds, setWorlds] = useState<WorldSummary[]>([]);
   const [storageFolder, setStorageFolder] = useState<string>("");
-  const [selectedWorldId, setSelectedWorldId] = useState<string | null>(() => readWorldIdFromHash());
+  const [selectedWorldId, setSelectedWorldId] = useState<string | null>(
+    () => readRouteFromHash().worldId
+  );
+  const [isDetachedGmScreen, setIsDetachedGmScreen] = useState<boolean>(
+    () => readRouteFromHash().detachedGmScreen
+  );
   const [activeWorld, setActiveWorld] = useState<WorldSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -95,13 +108,26 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (isDetachedGmScreen && activeWorld) {
+      document.title = `Escudo do Mestre — ${activeWorld.name} · Atlas`;
+      return;
+    }
+    if (activeWorld) {
+      document.title = `${activeWorld.name} · Atlas`;
+      return;
+    }
+    document.title = "Atlas";
+  }, [activeWorld, isDetachedGmScreen]);
+
+  useEffect(() => {
     function handleHashChange() {
-      const nextId = readWorldIdFromHash();
-      setSelectedWorldId(nextId);
-      if (!nextId) {
+      const next = readRouteFromHash();
+      setSelectedWorldId(next.worldId);
+      setIsDetachedGmScreen(next.detachedGmScreen);
+      if (!next.worldId) {
         setActiveWorld(null);
       } else {
-        void openWorld(nextId);
+        void openWorld(next.worldId, next.detachedGmScreen);
       }
     }
 
@@ -109,13 +135,16 @@ export function App() {
     return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
 
-  async function openWorld(id: string) {
+  async function openWorld(id: string, detachedGm = false) {
     setError(null);
     try {
       const world = await getWorld(id);
       setActiveWorld(world);
       setSelectedWorldId(id);
-      window.location.hash = `#/mundo/${encodeURIComponent(id)}`;
+      setIsDetachedGmScreen(detachedGm);
+      window.location.hash = detachedGm
+        ? `#/mundo/${encodeURIComponent(id)}/escudo`
+        : `#/mundo/${encodeURIComponent(id)}`;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível abrir esse projeto.");
     }
@@ -124,6 +153,7 @@ export function App() {
   function closeWorld() {
     setActiveWorld(null);
     setSelectedWorldId(null);
+    setIsDetachedGmScreen(false);
     window.location.hash = "";
     void refreshWorlds();
   }
@@ -170,7 +200,37 @@ export function App() {
 
   return (
     <DiceProvider>
-      {activeWorld ? (
+      {loading && selectedWorldId && isDetachedGmScreen && !activeWorld ? (
+        <div className="detached-gm-shell">
+          <div className="empty-box">Carregando Escudo do Mestre...</div>
+        </div>
+      ) : activeWorld && isDetachedGmScreen ? (
+        <div className="detached-gm-shell">
+          <header className="detached-gm-header">
+            <div className="detached-gm-brand">
+              <AtlasLogo size={32} />
+              <div>
+                <strong>{activeWorld.name}</strong>
+                <span>Escudo do Mestre · Segunda janela sincronizada</span>
+              </div>
+            </div>
+            <div className="detached-gm-actions">
+              <ThemeSlider value={themeLevel} onChange={setThemeLevel} />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => window.close()}
+                title="Fecha apenas esta janela (o restante continua aberto e salvo)"
+              >
+                Fechar janela
+              </button>
+            </div>
+          </header>
+          <main className="detached-gm-main">
+            <GmScreenTab worldId={activeWorld.id} isDetachedWindow />
+          </main>
+        </div>
+      ) : activeWorld ? (
         <WorldWorkspace
           world={activeWorld}
           themeLevel={themeLevel}
@@ -308,7 +368,9 @@ export function App() {
         </div>
       )}
 
-      <FloatingDiceRoller hidden={!activeWorld || activeWorldTab === "dados"} />
+      <FloatingDiceRoller
+        hidden={!activeWorld || (!isDetachedGmScreen && activeWorldTab === "dados")}
+      />
     </DiceProvider>
   );
 }

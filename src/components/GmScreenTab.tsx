@@ -8,6 +8,7 @@ import {
   CopyPlus,
   Dices,
   Edit3,
+  ExternalLink,
   Eye,
   FileText,
   Globe,
@@ -31,16 +32,9 @@ import {
   createQuickCreatureTemplate,
   deleteEntity,
   deleteQuickCreatureTemplate,
-  getGmScreenState,
-  listEntities,
-  listMaps,
-  listQuickCreatureTemplates,
-  listRelations,
   listSessions,
-  listSheets,
   promoteQuickCreatureToEntity,
   restoreEntity,
-  updateGmScreenState,
   updateSheet,
 } from "../api/worlds";
 import {
@@ -57,26 +51,23 @@ import {
   parseSheetCombatSnapshot,
   type CreateQuickCreatureTemplateInput,
   type GmPanelId,
-  type GmScreenState,
   type InitiativeEntry,
   type QuickCreature,
   type QuickCreatureAttack,
   type QuickCreatureTemplate,
-  type UpdateGmScreenInput,
 } from "../../shared/gmScreen";
 import type { CharacterSheet } from "../../shared/sheets";
 import type { SessionLog } from "../../shared/sessions";
 import { useDice } from "../context/DiceContext";
+import { useGmScreenStore } from "../hooks/useGmScreenStore";
 import {
   ENTITY_TYPE_LABELS,
   VISIBILITY_LABELS,
   VISIBILITY_OPTIONS,
   extractWikiMentions,
   type DeletedEntitySnapshot,
-  type EntityRelation,
   type VisibilityLevel,
   type WorldEntity,
-  type WorldMap,
 } from "../types";
 import { AiImprovModal } from "./AiImprovModal";
 import { CircularCrest } from "./CircularCrest";
@@ -90,6 +81,7 @@ import { SheetEditor } from "./SheetEditor";
 interface GmScreenTabProps {
   worldId: string;
   onEntitiesCountChange?: (count: number) => void;
+  isDetachedWindow?: boolean;
 }
 
 interface ConfirmDialogState {
@@ -113,22 +105,42 @@ const ATTRIBUTE_ORDER: Array<{ key: keyof QuickCreature["attributes"]; label: st
   { key: "car", label: "CAR" },
 ];
 
-export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps) {
+export function GmScreenTab({
+  worldId,
+  onEntitiesCountChange,
+  isDetachedWindow = false,
+}: GmScreenTabProps) {
   const { rollExpression } = useDice();
 
-  const [gmState, setGmState] = useState<GmScreenState | null>(null);
-  const [entities, setEntities] = useState<WorldEntity[]>([]);
-  const [relations, setRelations] = useState<EntityRelation[]>([]);
-  const [maps, setMaps] = useState<WorldMap[]>([]);
-  const [sheets, setSheets] = useState<CharacterSheet[]>([]);
-  const [quickTemplates, setQuickTemplates] = useState<QuickCreatureTemplate[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const {
+    gmState,
+    setGmState,
+    entities,
+    setEntities,
+    relations,
+    maps,
+    sheets,
+    setSheets,
+    quickTemplates,
+    setQuickTemplates,
+    loading,
+    error,
+    setError,
+    situationDraft,
+    notesDraft,
+    loadAll,
+    patchGmState,
+    handleSituationTextChange,
+    flushSituationDraft,
+    handleNotesChange,
+    flushNotesDraft,
+  } = useGmScreenStore(worldId, { onEntitiesCountChange });
 
-  // Local text draft buffers for smooth typing + auto-save
-  const [situationDraft, setSituationDraft] = useState("");
-  const [notesDraft, setNotesDraft] = useState("");
+  // Em janela separada (2o monitor), o Modo narração começa ligado só nesta janela para não afetar a principal.
+  const [detachedNarrationMode, setDetachedNarrationMode] = useState(true);
+  const isNarrationMode = isDetachedWindow ? detachedNarrationMode : Boolean(gmState?.narrationMode);
+
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [customTagDraft, setCustomTagDraft] = useState("");
   const [addingLocationLevel, setAddingLocationLevel] = useState(false);
   const [improvisedLocalName, setImprovisedLocalName] = useState("");
@@ -179,9 +191,6 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
   const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
   const undoTimerRef = useRef<number | null>(null);
 
-  const situationTimerRef = useRef<number | null>(null);
-  const notesTimerRef = useRef<number | null>(null);
-
   const showUndoToast = useCallback((label: string, onUndo: () => Promise<void>) => {
     if (undoTimerRef.current) {
       window.clearTimeout(undoTimerRef.current);
@@ -200,38 +209,24 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
     }, 2600);
   }, []);
 
-  const loadAll = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const [gmRes, entitiesRes, relationsRes, mapsRes, sheetsRes, templatesRes] =
-        await Promise.all([
-          getGmScreenState(worldId),
-          listEntities(worldId),
-          listRelations(worldId),
-          listMaps(worldId),
-          listSheets(worldId),
-          listQuickCreatureTemplates(worldId),
-        ]);
-      setGmState(gmRes);
-      setSituationDraft(gmRes.situationText);
-      setNotesDraft(gmRes.quickNotes);
-      setEntities(entitiesRes.entities);
-      setRelations(relationsRes.relations);
-      setMaps(mapsRes.maps);
-      setSheets(sheetsRes.sheets);
-      setQuickTemplates(templatesRes.templates);
-      onEntitiesCountChange?.(entitiesRes.entities.length);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível carregar o Escudo do Mestre.");
-    } finally {
-      setLoading(false);
+  function handleToggleNarrationMode() {
+    if (isDetachedWindow) {
+      setDetachedNarrationMode((prev) => !prev);
+      return;
     }
-  }, [worldId, onEntitiesCountChange]);
+    if (!gmState) return;
+    void patchGmState({ narrationMode: !gmState.narrationMode });
+  }
 
-  useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+  function handleOpenDetachedWindow() {
+    const targetUrl = `${window.location.origin}/#/mundo/${encodeURIComponent(worldId)}/escudo`;
+    const opened = window.open(targetUrl, `atlas_escudo_${worldId}`, "width=1280,height=860");
+    if (!opened) {
+      flashNotice("Permita pop-ups no navegador para abrir o Escudo em uma nova janela.");
+      return;
+    }
+    opened.focus();
+  }
 
   // Ctrl+K or `/` shortcut for instant search of any world entity or sheet
   useEffect(() => {
@@ -257,19 +252,6 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showQuickSearch]);
-
-  const patchGmState = useCallback(
-    async (patch: UpdateGmScreenInput) => {
-      setGmState((prev) => (prev ? { ...prev, ...patch } : prev));
-      try {
-        const updated = await updateGmScreenState(worldId, patch);
-        setGmState(updated);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Erro ao salvar alterações do Escudo.");
-      }
-    },
-    [worldId]
-  );
 
   async function openLogEventModal() {
     setLogEventTitle("");
@@ -423,26 +405,6 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
     if (!gmState) return;
     const nextChain = gmState.locationEntityIds.filter((_, idx) => idx !== index);
     await patchGmState({ locationEntityIds: nextChain });
-  }
-
-  function handleSituationTextChange(value: string) {
-    setSituationDraft(value);
-    if (situationTimerRef.current) {
-      window.clearTimeout(situationTimerRef.current);
-    }
-    situationTimerRef.current = window.setTimeout(() => {
-      void patchGmState({ situationText: value });
-    }, 450);
-  }
-
-  function handleNotesChange(value: string) {
-    setNotesDraft(value);
-    if (notesTimerRef.current) {
-      window.clearTimeout(notesTimerRef.current);
-    }
-    notesTimerRef.current = window.setTimeout(() => {
-      void patchGmState({ quickNotes: value });
-    }, 450);
   }
 
   async function handleToggleSituationTag(tag: string) {
@@ -932,7 +894,7 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
                 </span>
               )}
 
-              {unpinnedSheets.length > 0 && !gmState?.narrationMode && (
+              {unpinnedSheets.length > 0 && !isNarrationMode && (
                 <div className="gm-draggable-sheets-strip">
                   {unpinnedSheets.slice(0, 5).map((sheet) => (
                     <button
@@ -1159,7 +1121,7 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
                         >
                           <Dices size={13} /> Iniciativa
                         </button>
-                        {!gmState?.narrationMode && (
+                        {!isNarrationMode && (
                           <button
                             type="button"
                             className="ghost-button gm-mini-btn"
@@ -1193,7 +1155,7 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
                 <Plus size={15} /> Ficha rápida
               </button>
 
-              {!gmState?.narrationMode && (
+              {!isNarrationMode && (
                 <div className="gm-quick-spawn-strip">
                   <span>Criar em 1 clique:</span>
                   {quickTemplates.slice(0, 4).map((tpl) => (
@@ -1250,7 +1212,7 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
                           </div>
                         </div>
 
-                        {!gmState.narrationMode && (
+                        {!isNarrationMode && (
                           <div className="gm-creature-icon-actions">
                             <button
                               type="button"
@@ -1440,7 +1402,7 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
                         >
                           <Dices size={13} /> Iniciativa
                         </button>
-                        {!creature.linkedEntityId && !gmState.narrationMode && (
+                        {!creature.linkedEntityId && !isNarrationMode && (
                           <button
                             type="button"
                             className="ghost-button gm-mini-btn"
@@ -1495,7 +1457,7 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
               </div>
             </div>
 
-            {!gmState?.narrationMode && (
+            {!isNarrationMode && (
               <div className="gm-init-add-row">
                 <input
                   className="text-input"
@@ -1582,10 +1544,10 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
           <div className="gm-panel-body">
             <textarea
               className="textarea-input gm-notes-textarea"
-              rows={gmState?.narrationMode ? 7 : 5}
+              rows={isNarrationMode ? 7 : 5}
               value={notesDraft}
               onChange={(e) => handleNotesChange(e.target.value)}
-              onBlur={() => void patchGmState({ quickNotes: notesDraft })}
+              onBlur={flushNotesDraft}
               placeholder="Anote pistas, nomes improvisados e acontecimentos da sessão... Use [[Nome]] para ligar a entidades do mundo."
             />
             {detectedNoteMentions.length > 0 && (
@@ -1627,7 +1589,7 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
   }
 
   return (
-    <section className={`gm-screen-root ${gmState.narrationMode ? "is-narration-mode" : ""}`}>
+    <section className={`gm-screen-root ${isNarrationMode ? "is-narration-mode" : ""}`}>
       {error && (
         <div className="error-banner" style={{ marginBottom: 12 }}>
           {error}
@@ -1663,7 +1625,7 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
                     >
                       {loc.name}
                     </button>
-                    {!gmState.narrationMode && (
+                    {!isNarrationMode && (
                       <button
                         type="button"
                         className="gm-crumb-remove"
@@ -1747,7 +1709,7 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
                 </div>
               </div>
             ) : (
-              !gmState.narrationMode && (
+              !isNarrationMode && (
                 <button
                   type="button"
                   className="ghost-button gm-mini-btn"
@@ -1793,12 +1755,22 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
             </button>
             <button
               type="button"
-              className={gmState.narrationMode ? "primary-button gm-mini-btn" : "ghost-button gm-mini-btn"}
-              onClick={() => void patchGmState({ narrationMode: !gmState.narrationMode })}
+              className={isNarrationMode ? "primary-button gm-mini-btn" : "ghost-button gm-mini-btn"}
+              onClick={handleToggleNarrationMode}
               title="Deixa a tela mais limpa e com texto maior para narrar na mesa"
             >
-              <Eye size={14} /> {gmState.narrationMode ? "Sair da narração" : "Modo narração"}
+              <Eye size={14} /> {isNarrationMode ? "Sair da narração" : "Modo narração"}
             </button>
+            {!isDetachedWindow && (
+              <button
+                type="button"
+                className="ghost-button gm-mini-btn"
+                onClick={handleOpenDetachedWindow}
+                title="Abre o Escudo do Mestre sincronizado em uma segunda janela (2o monitor)"
+              >
+                <ExternalLink size={14} /> Abrir em nova janela
+              </button>
+            )}
           </div>
         </div>
 
@@ -1823,7 +1795,7 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
             className="text-input gm-situation-input"
             value={situationDraft}
             onChange={(e) => handleSituationTextChange(e.target.value)}
-            onBlur={() => void patchGmState({ situationText: situationDraft })}
+            onBlur={flushSituationDraft}
             placeholder="Situação atual (ex.: Noite chuvosa, guardas em alerta na taverna, grupo sem suprimentos...)"
           />
           <div className="gm-tags-strip">
@@ -1855,7 +1827,7 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
                   {customTag} <X size={11} />
                 </button>
               ))}
-            {!gmState.narrationMode && (
+            {!isNarrationMode && (
               <div className="gm-custom-tag-inline">
                 <input
                   className="text-input"
@@ -1899,11 +1871,11 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
               <header className="gm-panel-header">
                 <div
                   className="gm-panel-title"
-                  draggable={!gmState.narrationMode}
+                  draggable={!isNarrationMode}
                   onDragStart={() => setDraggedPanelId(panelId)}
                   onDragEnd={() => setDraggedPanelId(null)}
                 >
-                  {!gmState.narrationMode && (
+                  {!isNarrationMode && (
                     <GripVertical
                       size={15}
                       className="gm-drag-handle"
@@ -1913,7 +1885,7 @@ export function GmScreenTab({ worldId, onEntitiesCountChange }: GmScreenTabProps
                   <h3>{GM_PANEL_LABELS[panelId]}</h3>
                 </div>
 
-                {!gmState.narrationMode && (
+                {!isNarrationMode && (
                   <div className="gm-panel-controls">
                     <button
                       type="button"

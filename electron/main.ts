@@ -90,10 +90,40 @@ async function startDesktopApp(): Promise<void> {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    const isInternalAppUrl =
+      url === appUrl || url.startsWith(`${appUrl}/`) || url.startsWith(`${appUrl}#`);
+    if (isInternalAppUrl) {
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          title: "Atlas — Escudo do Mestre",
+          width: 1280,
+          height: 860,
+          minWidth: 820,
+          minHeight: 560,
+          autoHideMenuBar: true,
+          backgroundColor: "#0e151b",
+          icon: resolveIconPath(),
+          webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+          },
+        },
+      };
+    }
     if (url.startsWith("http://") || url.startsWith("https://")) {
       void shell.openExternal(url);
     }
     return { action: "deny" };
+  });
+
+  mainWindow.webContents.on("did-create-window", (childWindow) => {
+    childWindow.webContents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith("http://") || url.startsWith("https://")) {
+        void shell.openExternal(url);
+      }
+      return { action: "deny" };
+    });
   });
 
   mainWindow.on("closed", () => {
@@ -130,9 +160,10 @@ if (!gotSingleLock) {
   app.quit();
 } else {
   app.on("second-instance", () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
+    const targetWindow = mainWindow ?? BrowserWindow.getAllWindows()[0] ?? null;
+    if (targetWindow) {
+      if (targetWindow.isMinimized()) targetWindow.restore();
+      targetWindow.focus();
     }
   });
 

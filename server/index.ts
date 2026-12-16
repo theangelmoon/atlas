@@ -24,6 +24,79 @@ export async function createAtlasServer(
 
   app.use(express.json({ limit: "25mb" }));
 
+  type WorldLiveScope =
+    | "gm_screen"
+    | "sheets"
+    | "entities"
+    | "relations"
+    | "maps"
+    | "sessions"
+    | "world";
+
+  const worldEventListeners = new Map<string, Set<(chunk: string) => void>>();
+
+  function emitWorldChange(
+    worldId: string,
+    scope: WorldLiveScope,
+    req?: express.Request
+  ): void {
+    const listeners = worldEventListeners.get(worldId);
+    if (!listeners || listeners.size === 0) return;
+    const rawClientId = req?.header("x-atlas-client-id");
+    const sourceClientId =
+      typeof rawClientId === "string" && rawClientId.trim() ? rawClientId.trim() : null;
+    const payload = JSON.stringify({
+      scope,
+      worldId,
+      sourceClientId,
+      at: new Date().toISOString(),
+    });
+    const chunk = `event: world-change\ndata: ${payload}\n\n`;
+    for (const send of Array.from(listeners)) {
+      try {
+        send(chunk);
+      } catch {
+        listeners.delete(send);
+      }
+    }
+  }
+
+  app.get("/api/worlds/:id/events", (req, res) => {
+    const worldId = req.params.id;
+    res.status(200);
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders?.();
+
+    let listeners = worldEventListeners.get(worldId);
+    if (!listeners) {
+      listeners = new Set();
+      worldEventListeners.set(worldId, listeners);
+    }
+
+    const send = (chunk: string) => {
+      if (!res.writableEnded) {
+        res.write(chunk);
+      }
+    };
+    listeners.add(send);
+    send(`event: ready\ndata: ${JSON.stringify({ ok: true, worldId })}\n\n`);
+
+    const keepAlive = setInterval(() => {
+      send(`: ping\n\n`);
+    }, 25_000);
+    keepAlive.unref();
+
+    req.on("close", () => {
+      clearInterval(keepAlive);
+      listeners?.delete(send);
+      if (listeners && listeners.size === 0) {
+        worldEventListeners.delete(worldId);
+      }
+    });
+  });
+
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
   });
@@ -75,6 +148,7 @@ export async function createAtlasServer(
         res.status(404).json({ error: "Projeto não encontrado." });
         return;
       }
+      emitWorldChange(req.params.id, "world", req);
       res.json(updated);
     } catch (err) {
       res.status(400).json({
@@ -146,6 +220,7 @@ export async function createAtlasServer(
   app.post("/api/worlds/:id/entities", async (req, res) => {
     try {
       const created = await repo.createEntity(req.params.id, req.body ?? {});
+      emitWorldChange(req.params.id, "entities", req);
       res.status(201).json(created);
     } catch (err) {
       res.status(400).json({
@@ -161,6 +236,7 @@ export async function createAtlasServer(
         res.status(404).json({ error: "Entidade não encontrada." });
         return;
       }
+      emitWorldChange(req.params.id, "entities", req);
       res.json(updated);
     } catch (err) {
       res.status(400).json({
@@ -176,6 +252,7 @@ export async function createAtlasServer(
         res.status(404).json({ error: "Entidade não encontrada." });
         return;
       }
+      emitWorldChange(req.params.id, "entities", req);
       res.json({ deleted: true, snapshot });
     } catch (err) {
       res.status(400).json({
@@ -187,6 +264,7 @@ export async function createAtlasServer(
   app.post("/api/worlds/:id/entities/restore", async (req, res) => {
     try {
       const restored = await repo.restoreEntity(req.params.id, req.body);
+      emitWorldChange(req.params.id, "entities", req);
       res.status(201).json(restored);
     } catch (err) {
       res.status(400).json({
@@ -210,6 +288,7 @@ export async function createAtlasServer(
   app.post("/api/worlds/:id/relations", async (req, res) => {
     try {
       const created = await repo.createRelation(req.params.id, req.body ?? {});
+      emitWorldChange(req.params.id, "relations", req);
       res.status(201).json(created);
     } catch (err) {
       res.status(400).json({
@@ -225,6 +304,7 @@ export async function createAtlasServer(
         res.status(404).json({ error: "Relação não encontrada." });
         return;
       }
+      emitWorldChange(req.params.id, "relations", req);
       res.json({ deleted: true });
     } catch (err) {
       res.status(400).json({
@@ -248,6 +328,7 @@ export async function createAtlasServer(
   app.post("/api/worlds/:id/maps", async (req, res) => {
     try {
       const created = await repo.createMap(req.params.id, req.body ?? {});
+      emitWorldChange(req.params.id, "maps", req);
       res.status(201).json(created);
     } catch (err) {
       res.status(400).json({
@@ -263,6 +344,7 @@ export async function createAtlasServer(
         res.status(404).json({ error: "Mapa não encontrado." });
         return;
       }
+      emitWorldChange(req.params.id, "maps", req);
       res.json(updated);
     } catch (err) {
       res.status(400).json({
@@ -278,6 +360,7 @@ export async function createAtlasServer(
         res.status(404).json({ error: "Mapa não encontrado." });
         return;
       }
+      emitWorldChange(req.params.id, "maps", req);
       res.json({ deleted: true });
     } catch (err) {
       res.status(400).json({
@@ -289,6 +372,7 @@ export async function createAtlasServer(
   app.post("/api/worlds/:id/maps/:mapId/markers", async (req, res) => {
     try {
       const created = await repo.createMarker(req.params.id, req.params.mapId, req.body ?? {});
+      emitWorldChange(req.params.id, "maps", req);
       res.status(201).json(created);
     } catch (err) {
       res.status(400).json({
@@ -304,6 +388,7 @@ export async function createAtlasServer(
         res.status(404).json({ error: "Marcador não encontrado." });
         return;
       }
+      emitWorldChange(req.params.id, "maps", req);
       res.json(updated);
     } catch (err) {
       res.status(400).json({
@@ -319,6 +404,7 @@ export async function createAtlasServer(
         res.status(404).json({ error: "Marcador não encontrado." });
         return;
       }
+      emitWorldChange(req.params.id, "maps", req);
       res.json({ deleted: true });
     } catch (err) {
       res.status(400).json({
@@ -357,6 +443,7 @@ export async function createAtlasServer(
   app.post("/api/worlds/:id/sheets", async (req, res) => {
     try {
       const created = await repo.createSheet(req.params.id, req.body ?? {});
+      emitWorldChange(req.params.id, "sheets", req);
       res.status(201).json(created);
     } catch (err) {
       res.status(400).json({
@@ -372,6 +459,7 @@ export async function createAtlasServer(
         res.status(404).json({ error: "Ficha não encontrada." });
         return;
       }
+      emitWorldChange(req.params.id, "sheets", req);
       res.json(updated);
     } catch (err) {
       res.status(400).json({
@@ -387,6 +475,7 @@ export async function createAtlasServer(
         res.status(404).json({ error: "Ficha não encontrada." });
         return;
       }
+      emitWorldChange(req.params.id, "sheets", req);
       res.json({ deleted: true, snapshot });
     } catch (err) {
       res.status(400).json({
@@ -398,6 +487,7 @@ export async function createAtlasServer(
   app.post("/api/worlds/:id/sheets/restore", async (req, res) => {
     try {
       const restored = await repo.restoreSheet(req.params.id, req.body);
+      emitWorldChange(req.params.id, "sheets", req);
       res.status(201).json(restored);
     } catch (err) {
       res.status(400).json({
@@ -458,6 +548,7 @@ export async function createAtlasServer(
   app.patch("/api/worlds/:id/gm-screen", async (req, res) => {
     try {
       const updated = await repo.updateGmScreenState(req.params.id, req.body ?? {});
+      emitWorldChange(req.params.id, "gm_screen", req);
       res.json(updated);
     } catch (err) {
       res.status(400).json({
@@ -480,6 +571,7 @@ export async function createAtlasServer(
   app.post("/api/worlds/:id/quick-creature-templates", async (req, res) => {
     try {
       const created = await repo.createQuickCreatureTemplate(req.params.id, req.body ?? {});
+      emitWorldChange(req.params.id, "gm_screen", req);
       res.status(201).json(created);
     } catch (err) {
       res.status(400).json({
@@ -495,6 +587,7 @@ export async function createAtlasServer(
         res.status(404).json({ error: "Modelo rápido não encontrado." });
         return;
       }
+      emitWorldChange(req.params.id, "gm_screen", req);
       res.json({ deleted: true });
     } catch (err) {
       res.status(400).json({
@@ -506,6 +599,8 @@ export async function createAtlasServer(
   app.post("/api/worlds/:id/gm-screen/promote-creature", async (req, res) => {
     try {
       const result = await repo.promoteQuickCreatureToEntity(req.params.id, req.body ?? {});
+      emitWorldChange(req.params.id, "gm_screen", req);
+      emitWorldChange(req.params.id, "entities", req);
       res.status(201).json(result);
     } catch (err) {
       res.status(400).json({
@@ -619,6 +714,7 @@ export async function createAtlasServer(
       const sessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId : null;
       const proposals = Array.isArray(req.body?.proposals) ? req.body.proposals : [];
       const result = await repo.applySessionProposals(req.params.id, sessionId, proposals);
+      emitWorldChange(req.params.id, "entities", req);
       res.json(result);
     } catch (err) {
       res.status(400).json({

@@ -73,12 +73,77 @@ import type {
   WorldSummary,
 } from "../types";
 
+export const ATLAS_CLIENT_ID: string =
+  typeof globalThis.crypto !== "undefined" && typeof globalThis.crypto.randomUUID === "function"
+    ? globalThis.crypto.randomUUID()
+    : `win-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+export type WorldLiveScope =
+  | "gm_screen"
+  | "sheets"
+  | "entities"
+  | "relations"
+  | "maps"
+  | "sessions"
+  | "world";
+
+export interface WorldLiveEvent {
+  scope: WorldLiveScope;
+  worldId: string;
+  sourceClientId: string | null;
+  at: string;
+}
+
+export function subscribeWorldEvents(
+  worldId: string,
+  onEvent: (event: WorldLiveEvent) => void
+): () => void {
+  if (typeof EventSource === "undefined") {
+    return () => {};
+  }
+  const source = new EventSource(`/api/worlds/${encodeURIComponent(worldId)}/events`);
+  const listener = (raw: MessageEvent) => {
+    try {
+      const parsed = JSON.parse(String(raw.data)) as WorldLiveEvent;
+      if (parsed.sourceClientId && parsed.sourceClientId === ATLAS_CLIENT_ID) {
+        return;
+      }
+      onEvent(parsed);
+    } catch {
+      // Ignore malformed SSE chunks
+    }
+  };
+  source.addEventListener("world-change", listener as EventListener);
+  return () => {
+    source.removeEventListener("world-change", listener as EventListener);
+    source.close();
+  };
+}
+
+export function flushGmScreenKeepalive(worldId: string, input: Record<string, unknown>): void {
+  try {
+    void fetch(`/api/worlds/${encodeURIComponent(worldId)}/gm-screen`, {
+      method: "PATCH",
+      keepalive: true,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Atlas-Client-Id": ATLAS_CLIENT_ID,
+      },
+      body: JSON.stringify(input),
+    });
+  } catch {
+    // Ignore unload flush errors
+  }
+}
+
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, {
+    ...options,
     headers: {
       "Content-Type": "application/json",
+      "X-Atlas-Client-Id": ATLAS_CLIENT_ID,
+      ...(options?.headers ?? {}),
     },
-    ...options,
   });
 
   if (!response.ok) {
